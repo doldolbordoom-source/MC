@@ -163,6 +163,40 @@ class SoundEngine {
     const f = notes[Math.floor(Math.random() * notes.length)];
     this.playTone(f, f * 0.995, 1.4, 'sine', 0.028);
   }
+
+  public playThunder() {
+    this.playTone(95, 24, 0.95, 'sawtooth', 0.22);
+    this.playFilteredNoise(240, 0.5, 0.9, 0.24);
+  }
+
+  public playBowShoot() {
+    this.playTone(380, 140, 0.12, 'triangle', 0.11);
+    this.playFilteredNoise(2200, 1.6, 0.08, 0.09);
+  }
+
+  public playSplashPotion() {
+    this.playTone(1500, 720, 0.12, 'sine', 0.1);
+    this.playFilteredNoise(3200, 2.0, 0.15, 0.14);
+  }
+
+  public playAnvilUse() {
+    this.playTone(860, 420, 0.18, 'square', 0.11);
+    this.playTone(1240, 880, 0.22, 'sine', 0.09);
+  }
+
+  public playFishingCast() {
+    this.playFilteredNoise(1400, 1.2, 0.14, 0.1);
+    this.playTone(420, 240, 0.09, 'sine', 0.07);
+  }
+
+  public playLeverClick() {
+    this.playTone(580, 420, 0.045, 'square', 0.08);
+  }
+
+  public playEat() {
+    this.playFilteredNoise(900 + Math.random() * 250, 1.8, 0.07, 0.11);
+    this.playTone(220, 160, 0.05, 'triangle', 0.06);
+  }
 }
 
 export const sound = new SoundEngine();

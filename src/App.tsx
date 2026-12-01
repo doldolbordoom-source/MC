@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { HUDState, WorldSaveData } from './game/types';
+import { ActiveModalType, HUDState, WorldSaveData } from './game/types';
 import { GameEngine } from './game/engine';
 import { JoinedRoomPayload, networkClient } from './game/network';
 import { exportWorldBackup } from './game/storage';
@@ -7,12 +7,32 @@ import { TitleScreen } from './components/TitleScreen';
 import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
 import { InventoryModal } from './components/InventoryModal';
+import { VillagerModal } from './components/VillagerModal';
 import { DeathModal, PauseModal } from './components/PauseAndDeathModals';
 
 interface ActiveSession {
   worldData: WorldSaveData;
   mpJoined?: JoinedRoomPayload;
 }
+
+const INVENTORY_BACKED_MODALS = new Set<ActiveModalType>([
+  'inventory',
+  'crafting_table',
+  'furnace',
+  'blast_furnace',
+  'smoker',
+  'chest',
+  'dispenser',
+  'dropper',
+  'hopper',
+  'anvil',
+  'enchanting_table',
+  'brewing_stand',
+  'grindstone',
+  'smithing_table',
+  'loom',
+  'stonecutter',
+]);
 
 function downloadJsonFile(filename: string, data: unknown) {
   const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
@@ -122,6 +142,7 @@ export default function App() {
             onToggleChat={(open) => setChatOpen(open)}
             onSendChat={(text) => engine.sendChatMessage(text)}
             onSelectSlot={(slot) => engine.setSelectedSlot(slot)}
+            onSwapOffhand={() => engine.swapOffhand()}
             onOpenInventory={() =>
               engine.setModal(hud.activeModal === 'none' ? 'inventory' : 'none')
             }
@@ -138,11 +159,16 @@ export default function App() {
             />
           )}
 
-          {(hud.activeModal === 'inventory' ||
-            hud.activeModal === 'crafting_table' ||
-            hud.activeModal === 'furnace' ||
-            hud.activeModal === 'chest') && (
+          {INVENTORY_BACKED_MODALS.has(hud.activeModal) && (
             <InventoryModal
+              engine={engine}
+              hud={hud}
+              onClose={() => engine.setModal('none')}
+            />
+          )}
+
+          {hud.activeModal === 'villager' && (
+            <VillagerModal
               engine={engine}
               hud={hud}
               onClose={() => engine.setModal('none')}
@@ -160,6 +186,8 @@ export default function App() {
               }}
               onExportBackup={handleExportBackup}
               onToggleMode={() => engine.toggleGameMode()}
+              onSetDifficulty={(d) => engine.setDifficulty(d)}
+              onSetWeather={(w) => engine.setWeather(w)}
               onToggleMute={() => engine.toggleMute()}
               onToggleMobile={() => engine.toggleMobileMode()}
               onQuitToTitle={handleQuitToTitle}

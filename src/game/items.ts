@@ -1,4 +1,4 @@
-import { ArmorSlot, BlockId, ToolCategory, ToolTier } from './types';
+import { ArmorSlot, BlockId, PotionType, ToolCategory, ToolTier } from './types';
 import { BLOCK_DEFS } from './blocks';
 
 export interface ItemDefinition {
@@ -6,6 +6,7 @@ export interface ItemDefinition {
   name: string;
   maxStack: number;
   placeBlockId?: BlockId;
+  plantCropId?: BlockId;
   toolCategory?: ToolCategory;
   toolTier?: ToolTier;
   miningSpeed?: number;
@@ -16,6 +17,7 @@ export interface ItemDefinition {
   foodHunger?: number;
   foodSaturation?: number;
   fuelTime?: number;
+  potionType?: PotionType;
 }
 
 export const ITEM_DEFS: Record<string, ItemDefinition> = {};
@@ -35,6 +37,21 @@ const SKIP_BLOCK_ITEMS = new Set([
   BlockId.EndPortalFrameActive,
   BlockId.EndGateway,
   BlockId.OakDoorOpen,
+  BlockId.OakTrapdoorOpen,
+  BlockId.PistonHead,
+  BlockId.RedstoneWireOn,
+  BlockId.RedstoneTorchOff,
+  BlockId.LeverOn,
+  BlockId.StoneButtonOn,
+  BlockId.PressurePlateOn,
+  BlockId.RepeaterOn,
+  BlockId.ComparatorOn,
+  BlockId.RedstoneLampOn,
+  BlockId.WheatCrop,
+  BlockId.CarrotCrop,
+  BlockId.PotatoCrop,
+  BlockId.BeetrootCrop,
+  BlockId.NetherWartCrop,
 ]);
 
 for (const block of Object.values(BLOCK_DEFS)) {
@@ -46,6 +63,11 @@ for (const block of Object.values(BLOCK_DEFS)) {
     block.id === BlockId.JungleWood ||
     block.id === BlockId.AcaciaWood ||
     block.id === BlockId.DarkOakWood ||
+    block.id === BlockId.CherryWood ||
+    block.id === BlockId.StrippedOakWood ||
+    block.id === BlockId.StrippedBirchWood ||
+    block.id === BlockId.StrippedSpruceWood ||
+    block.id === BlockId.StrippedCherryWood ||
     block.id === BlockId.CrimsonStem ||
     block.id === BlockId.WarpedStem
       ? 15
@@ -54,11 +76,16 @@ for (const block of Object.values(BLOCK_DEFS)) {
           block.id === BlockId.Chest ||
           block.id === BlockId.OakStairs ||
           block.id === BlockId.OakFence ||
-          block.id === BlockId.OakDoorClosed
+          block.id === BlockId.OakDoorClosed ||
+          block.id === BlockId.OakTrapdoorClosed ||
+          block.id === BlockId.Loom ||
+          block.id === BlockId.SmithingTable
         ? 12
         : block.id === BlockId.OakSlab || block.isSapling
           ? 6
-          : 0;
+          : block.id === BlockId.Bamboo
+            ? 3
+            : 0;
   register({
     id: block.itemId,
     name: block.name,
@@ -84,20 +111,38 @@ register({ id: 'iron_ingot', name: 'Iron Ingot', maxStack: 64 });
 register({ id: 'raw_gold', name: 'Raw Gold', maxStack: 64 });
 register({ id: 'gold_ingot', name: 'Gold Ingot', maxStack: 64 });
 register({ id: 'gold_nugget', name: 'Gold Nugget', maxStack: 64 });
-register({ id: 'redstone', name: 'Redstone Dust', maxStack: 64 });
+register({ id: 'redstone', name: 'Redstone Dust', maxStack: 64, placeBlockId: BlockId.RedstoneWireOff });
 register({ id: 'lapis_lazuli', name: 'Lapis Lazuli', maxStack: 64 });
 register({ id: 'diamond', name: 'Diamond', maxStack: 64 });
 register({ id: 'emerald', name: 'Emerald', maxStack: 64 });
 register({ id: 'clay_ball', name: 'Clay Ball', maxStack: 64 });
 register({ id: 'brick', name: 'Brick', maxStack: 64 });
 register({ id: 'leather', name: 'Leather', maxStack: 64 });
-register({ id: 'wool', name: 'White Wool', maxStack: 64 });
 register({ id: 'string', name: 'String', maxStack: 64 });
 register({ id: 'bone', name: 'Bone', maxStack: 64 });
 register({ id: 'bone_meal', name: 'Bone Meal', maxStack: 64 });
 register({ id: 'gunpowder', name: 'Gunpowder', maxStack: 64 });
 register({ id: 'rotten_flesh', name: 'Rotten Flesh', maxStack: 64, foodHunger: 2, foodSaturation: 1 });
 register({ id: 'feather', name: 'Feather', maxStack: 64 });
+register({ id: 'book', name: 'Book', maxStack: 64 });
+register({ id: 'enchanted_book', name: 'Enchanted Book', maxStack: 1 });
+register({ id: 'glass_bottle', name: 'Glass Bottle', maxStack: 64 });
+register({ id: 'potion', name: 'Potion', maxStack: 1, potionType: 'water' });
+register({ id: 'saddle', name: 'Saddle', maxStack: 1 });
+register({ id: 'nautilus_shell', name: 'Nautilus Shell', maxStack: 64 });
+register({ id: 'prismarine_shard', name: 'Prismarine Shard', maxStack: 64 });
+register({ id: 'scute', name: 'Turtle Scute', maxStack: 64 });
+register({ id: 'honeycomb', name: 'Honeycomb', maxStack: 64 });
+register({ id: 'honey_bottle', name: 'Honey Bottle', maxStack: 16, foodHunger: 6, foodSaturation: 1.2 });
+
+// Dyes
+register({ id: 'red_dye', name: 'Red Dye', maxStack: 64 });
+register({ id: 'blue_dye', name: 'Blue Dye', maxStack: 64 });
+register({ id: 'yellow_dye', name: 'Yellow Dye', maxStack: 64 });
+register({ id: 'green_dye', name: 'Green Dye', maxStack: 64 });
+register({ id: 'pink_dye', name: 'Pink Dye', maxStack: 64 });
+register({ id: 'white_dye', name: 'White Dye', maxStack: 64 });
+register({ id: 'black_dye', name: 'Black Dye', maxStack: 64 });
 
 // Nether & End Resources
 register({ id: 'nether_quartz', name: 'Nether Quartz', maxStack: 64 });
@@ -108,19 +153,51 @@ register({ id: 'blaze_rod', name: 'Blaze Rod', maxStack: 64, fuelTime: 90 });
 register({ id: 'blaze_powder', name: 'Blaze Powder', maxStack: 64 });
 register({ id: 'magma_cream', name: 'Magma Cream', maxStack: 64 });
 register({ id: 'ghast_tear', name: 'Ghast Tear', maxStack: 64 });
-register({ id: 'wither_skull', name: 'Wither Skeleton Skull', maxStack: 64 });
+register({ id: 'nether_star', name: 'Nether Star', maxStack: 64 });
 register({ id: 'ender_pearl', name: 'Ender Pearl', maxStack: 16 });
 register({ id: 'ender_eye', name: 'Eye of Ender', maxStack: 16 });
 register({ id: 'chorus_fruit', name: 'Chorus Fruit', maxStack: 64, foodHunger: 4, foodSaturation: 2.4 });
+register({ id: 'nether_wart', name: 'Nether Wart', maxStack: 64, placeBlockId: BlockId.NetherWartCrop, plantCropId: BlockId.NetherWartCrop });
 
-// Foods
+// Crops, Seeds & Foods
+register({ id: 'wheat_seeds', name: 'Wheat Seeds', maxStack: 64, placeBlockId: BlockId.WheatCrop, plantCropId: BlockId.WheatCrop });
+register({ id: 'wheat', name: 'Wheat', maxStack: 64 });
+register({ id: 'bread', name: 'Bread', maxStack: 64, foodHunger: 5, foodSaturation: 6 });
+register({ id: 'carrot', name: 'Carrot', maxStack: 64, foodHunger: 3, foodSaturation: 3.6, placeBlockId: BlockId.CarrotCrop, plantCropId: BlockId.CarrotCrop });
+register({ id: 'potato', name: 'Potato', maxStack: 64, foodHunger: 1, foodSaturation: 0.6, placeBlockId: BlockId.PotatoCrop, plantCropId: BlockId.PotatoCrop });
+register({ id: 'baked_potato', name: 'Baked Potato', maxStack: 64, foodHunger: 5, foodSaturation: 6 });
+register({ id: 'beetroot_seeds', name: 'Beetroot Seeds', maxStack: 64, placeBlockId: BlockId.BeetrootCrop, plantCropId: BlockId.BeetrootCrop });
+register({ id: 'beetroot', name: 'Beetroot', maxStack: 64, foodHunger: 1, foodSaturation: 1.2 });
+register({ id: 'pumpkin_seeds', name: 'Pumpkin Seeds', maxStack: 64 });
+register({ id: 'pumpkin_pie', name: 'Pumpkin Pie', maxStack: 64, foodHunger: 8, foodSaturation: 4.8 });
+register({ id: 'melon_slice', name: 'Melon Slice', maxStack: 64, foodHunger: 2, foodSaturation: 1.2 });
+register({ id: 'melon_seeds', name: 'Melon Seeds', maxStack: 64 });
+register({ id: 'cake', name: 'Cake', maxStack: 1, foodHunger: 10, foodSaturation: 6 });
 register({ id: 'apple', name: 'Apple', maxStack: 64, foodHunger: 4, foodSaturation: 2.4 });
+register({ id: 'golden_apple', name: 'Golden Apple', maxStack: 64, foodHunger: 4, foodSaturation: 9.6 });
 register({ id: 'raw_beef', name: 'Raw Beef', maxStack: 64, foodHunger: 3, foodSaturation: 1.8 });
 register({ id: 'cooked_beef', name: 'Steak', maxStack: 64, foodHunger: 8, foodSaturation: 8 });
 register({ id: 'raw_porkchop', name: 'Raw Porkchop', maxStack: 64, foodHunger: 3, foodSaturation: 1.8 });
 register({ id: 'cooked_porkchop', name: 'Cooked Porkchop', maxStack: 64, foodHunger: 8, foodSaturation: 8 });
 register({ id: 'raw_chicken', name: 'Raw Chicken', maxStack: 64, foodHunger: 2, foodSaturation: 1.2 });
 register({ id: 'cooked_chicken', name: 'Cooked Chicken', maxStack: 64, foodHunger: 6, foodSaturation: 6 });
+
+// Fish
+register({ id: 'raw_cod', name: 'Raw Cod', maxStack: 64, foodHunger: 2, foodSaturation: 0.4 });
+register({ id: 'cooked_cod', name: 'Cooked Cod', maxStack: 64, foodHunger: 5, foodSaturation: 6 });
+register({ id: 'raw_salmon', name: 'Raw Salmon', maxStack: 64, foodHunger: 2, foodSaturation: 0.4 });
+register({ id: 'cooked_salmon', name: 'Cooked Salmon', maxStack: 64, foodHunger: 6, foodSaturation: 9.6 });
+register({ id: 'tropical_fish', name: 'Tropical Fish', maxStack: 64, foodHunger: 1, foodSaturation: 0.2 });
+register({ id: 'pufferfish', name: 'Pufferfish', maxStack: 64, foodHunger: 1, foodSaturation: 0.2 });
+
+// Ranged Weapons, Utility Gear & Fishing
+register({ id: 'bow', name: 'Bow', maxStack: 1, toolCategory: ToolCategory.Bow, maxDurability: 384, attackDamage: 7 });
+register({ id: 'crossbow', name: 'Crossbow', maxStack: 1, toolCategory: ToolCategory.Crossbow, maxDurability: 465, attackDamage: 9 });
+register({ id: 'arrow', name: 'Arrow', maxStack: 64 });
+register({ id: 'trident', name: 'Trident', maxStack: 1, toolCategory: ToolCategory.Trident, toolTier: ToolTier.Diamond, maxDurability: 250, attackDamage: 9 });
+register({ id: 'shield', name: 'Shield', maxStack: 1, toolCategory: ToolCategory.Shield, maxDurability: 336 });
+register({ id: 'shears', name: 'Shears', maxStack: 1, maxDurability: 238, miningSpeed: 5 });
+register({ id: 'fishing_rod', name: 'Fishing Rod', maxStack: 1, toolCategory: ToolCategory.FishingRod, maxDurability: 64 });
 
 // Tools & Weapons
 const TIERS: { key: string; name: string; tier: ToolTier; speed: number; dur: number; dmgBonus: number }[] = [
@@ -172,6 +249,16 @@ for (const t of TIERS) {
     miningSpeed: 1.5,
     maxDurability: t.dur,
     attackDamage: 4 + t.dmgBonus * 1.5,
+  });
+  register({
+    id: `${t.key}_hoe`,
+    name: `${t.name} Hoe`,
+    maxStack: 1,
+    toolCategory: ToolCategory.Hoe,
+    toolTier: t.tier,
+    miningSpeed: t.speed,
+    maxDurability: t.dur,
+    attackDamage: 1.5 + t.dmgBonus * 0.5,
   });
 }
 

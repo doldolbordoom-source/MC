@@ -109,18 +109,104 @@ export enum BlockId {
   OakDoorClosed = 95,
   OakDoorOpen = 96,
   Rail = 97,
+  // --- STAGE 1 UPGRADE BLOCKS (98+) ---
+  CherryWood = 98,
+  CherryLeaves = 99,
+  CherrySapling = 100,
+  StrippedOakWood = 101,
+  StrippedBirchWood = 102,
+  StrippedSpruceWood = 103,
+  StrippedCherryWood = 104,
+  RedSand = 105,
+  RedSandstone = 106,
+  Mycelium = 107,
+  Fern = 108,
+  Bamboo = 109,
+  DeadBush = 110,
+  LilyPad = 111,
+  Prismarine = 112,
+  SeaLantern = 113,
+  // Crops & Farming
+  Farmland = 114,
+  WheatCrop = 115,
+  CarrotCrop = 116,
+  PotatoCrop = 117,
+  BeetrootCrop = 118,
+  Pumpkin = 119,
+  MelonBlock = 120,
+  NetherWartCrop = 121,
+  // Building, Colors & Special Blocks
+  WhiteConcrete = 122,
+  RedConcrete = 123,
+  BlueConcrete = 124,
+  YellowConcrete = 125,
+  GreenConcrete = 126,
+  BlackConcrete = 127,
+  WhiteWool = 128,
+  RedWool = 129,
+  BlueWool = 130,
+  YellowWool = 131,
+  GreenWool = 132,
+  Terracotta = 133,
+  Lantern = 134,
+  OakTrapdoorClosed = 135,
+  OakTrapdoorOpen = 136,
+  Spawner = 137,
+  GoldBlock = 138,
+  Beacon = 139,
+  WitherSkullBlock = 140,
+  TNT = 141,
+  // Functional Utility Stations
+  BlastFurnace = 142,
+  Smoker = 143,
+  Anvil = 144,
+  EnchantingTable = 145,
+  BrewingStand = 146,
+  Grindstone = 147,
+  SmithingTable = 148,
+  Loom = 149,
+  Stonecutter = 150,
+  // Redstone & Automation
+  RedstoneWireOff = 151,
+  RedstoneWireOn = 152,
+  RedstoneTorchOn = 153,
+  RedstoneTorchOff = 154,
+  LeverOff = 155,
+  LeverOn = 156,
+  StoneButtonOff = 157,
+  StoneButtonOn = 158,
+  PressurePlateOff = 159,
+  PressurePlateOn = 160,
+  RepeaterOff = 161,
+  RepeaterOn = 162,
+  ComparatorOff = 163,
+  ComparatorOn = 164,
+  Piston = 165,
+  PistonHead = 166,
+  StickyPiston = 167,
+  Dispenser = 168,
+  Dropper = 169,
+  Hopper = 170,
+  Observer = 171,
+  RedstoneLampOff = 172,
+  RedstoneLampOn = 173,
 }
 
 export enum BiomeType {
   Plains = 'Plains',
   Forest = 'Forest',
+  BirchForest = 'Birch Forest',
   DarkForest = 'Dark Forest',
+  Taiga = 'Taiga',
   Savanna = 'Savanna',
   Desert = 'Desert',
-  Snow = 'Snow',
+  Swamp = 'Swamp',
+  Snow = 'Snowy Plains',
   Jungle = 'Jungle',
   Ocean = 'Ocean',
+  MushroomFields = 'Mushroom Fields',
   Mountains = 'Mountains',
+  CherryGrove = 'Cherry Grove',
   // Nether Biomes
   NetherWastes = 'Nether Wastes',
   CrimsonForest = 'Crimson Forest',
@@ -138,6 +224,12 @@ export enum ToolCategory {
   Axe = 'axe',
   Shovel = 'shovel',
   Sword = 'sword',
+  Hoe = 'hoe',
+  Bow = 'bow',
+  Crossbow = 'crossbow',
+  Trident = 'trident',
+  Shield = 'shield',
+  FishingRod = 'fishing_rod',
 }
 
 export enum ToolTier {
@@ -157,12 +249,62 @@ export enum ArmorSlot {
   Boots = 3,
 }
 
-export type GameMode = 'survival' | 'creative';
+export type GameMode = 'survival' | 'creative' | 'adventure' | 'spectator';
+export type Difficulty = 'peaceful' | 'easy' | 'normal' | 'hard';
+export type WeatherType = 'clear' | 'rain' | 'snow' | 'thunder';
+export type LanguageCode = 'en' | 'es' | 'fr';
+export type PlayerSkinId = 'steve' | 'alex' | 'knight' | 'explorer' | 'shadow' | 'cherry';
+
+export type EnchantmentId =
+  | 'sharpness'
+  | 'protection'
+  | 'efficiency'
+  | 'unbreaking'
+  | 'fortune'
+  | 'silk_touch'
+  | 'power'
+  | 'flame'
+  | 'infinity'
+  | 'feather_falling';
+
+export type PotionType =
+  | 'water'
+  | 'awkward'
+  | 'healing'
+  | 'strength'
+  | 'speed'
+  | 'fire_resistance'
+  | 'night_vision'
+  | 'water_breathing'
+  | 'regeneration'
+  | 'invisibility';
+
+export type StatusEffectType =
+  | 'strength'
+  | 'speed'
+  | 'fire_resistance'
+  | 'night_vision'
+  | 'water_breathing'
+  | 'regeneration'
+  | 'invisibility'
+  | 'poison'
+  | 'wither';
+
+export interface StatusEffect {
+  type: StatusEffectType;
+  duration: number;
+  amplifier: number;
+}
+
+export type VillagerProfession = 'farmer' | 'blacksmith' | 'librarian' | 'cleric' | 'fletcher';
 
 export interface ItemStack {
   id: string;
   count: number;
   durability?: number;
+  enchants?: Partial<Record<EnchantmentId, number>>;
+  potion?: PotionType;
+  customName?: string;
 }
 
 export interface FurnaceState {
@@ -173,6 +315,15 @@ export interface FurnaceState {
   maxBurnTime: number;
   cookTime: number;
   maxCookTime: number;
+}
+
+export interface BrewingState {
+  ingredient: ItemStack | null;
+  fuel: ItemStack | null;
+  bottles: (ItemStack | null)[];
+  brewTime: number;
+  maxBrewTime: number;
+  fuelLevel: number;
 }
 
 export interface ChestState {
@@ -197,6 +348,22 @@ export enum MobType {
   MagmaCube = 'magma_cube',
   Blaze = 'blaze',
   WitherSkeleton = 'wither_skeleton',
+  // New Friendly & Neutral Mobs
+  Horse = 'horse',
+  Donkey = 'donkey',
+  Wolf = 'wolf',
+  Cat = 'cat',
+  Rabbit = 'rabbit',
+  Turtle = 'turtle',
+  Fox = 'fox',
+  Bee = 'bee',
+  // New Hostile Mobs
+  Witch = 'witch',
+  Slime = 'slime',
+  Drowned = 'drowned',
+  Phantom = 'phantom',
+  Pillager = 'pillager',
+  Guardian = 'guardian',
 }
 
 export interface MobEntity {
@@ -223,6 +390,12 @@ export interface MobEntity {
   attackCooldown: number;
   fuseTimer: number;
   fusing: boolean;
+  profession?: VillagerProfession;
+  tamed?: boolean;
+  ownerId?: string;
+  ridingPlayerId?: string;
+  breedCooldown?: number;
+  loveTimer?: number;
 }
 
 export interface EndCrystalEntity {
@@ -255,17 +428,36 @@ export interface EnderDragonState {
   healingCrystalUid: number | null;
 }
 
+export interface WitherState {
+  active: boolean;
+  alive: boolean;
+  dim: DimensionId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  facing: 1 | -1;
+  chargeTimer: number;
+  attackTimer: number;
+  hurtTimer: number;
+  aiTimer: number;
+}
+
 export interface ProjectileEntity {
   uid: number;
   dim: DimensionId;
-  kind: 'arrow' | 'fireball' | 'dragon_fireball' | 'ender_eye';
+  kind: 'arrow' | 'fireball' | 'dragon_fireball' | 'ender_eye' | 'trident' | 'wither_skull' | 'potion';
   x: number;
   y: number;
   vx: number;
   vy: number;
   fromHostile: boolean;
+  ownerId?: string;
   damage: number;
   life: number;
+  flaming?: boolean;
 }
 
 export interface HazardCloud {
@@ -315,6 +507,7 @@ export interface PlayerState {
   inLava: boolean;
   flying: boolean;
   sprinting: boolean;
+  sneaking?: boolean;
   hp: number;
   maxHp: number;
   hunger: number;
@@ -323,9 +516,15 @@ export interface PlayerState {
   oxygen: number;
   maxOxygen: number;
   xp: number;
+  xpLevel?: number;
   selectedSlot: number;
   inventory: (ItemStack | null)[];
   armor: (ItemStack | null)[];
+  offhand?: ItemStack | null;
+  skinId?: PlayerSkinId;
+  effects?: StatusEffect[];
+  fireTimer?: number;
+  ridingMobUid?: number | null;
   hurtTimer: number;
   swingTimer: number;
   walkCycle: number;
@@ -349,7 +548,11 @@ export interface RemotePlayer {
   swingTimer: number;
   walkCycle: number;
   heldItemId: string | null;
+  offhandId?: string | null;
   armorIds: (string | null)[];
+  skinId?: PlayerSkinId;
+  sneaking?: boolean;
+  onFire?: boolean;
   alive: boolean;
 }
 
@@ -366,6 +569,7 @@ export interface RoomInfo {
   name: string;
   seed: number;
   gameMode: GameMode;
+  difficulty?: Difficulty;
   playerCount: number;
   maxPlayers: number;
   hasPassword: boolean;
@@ -379,7 +583,20 @@ export type ActiveModalType =
   | 'inventory'
   | 'crafting_table'
   | 'furnace'
+  | 'blast_furnace'
+  | 'smoker'
   | 'chest'
+  | 'dispenser'
+  | 'dropper'
+  | 'hopper'
+  | 'anvil'
+  | 'enchanting_table'
+  | 'brewing_stand'
+  | 'grindstone'
+  | 'smithing_table'
+  | 'loom'
+  | 'stonecutter'
+  | 'villager'
   | 'pause'
   | 'dead';
 
@@ -388,6 +605,7 @@ export interface WorldSaveMeta {
   name: string;
   seed: number;
   gameMode: GameMode;
+  difficulty?: Difficulty;
   createdAt: number;
   updatedAt: number;
   dayCount: number;
@@ -395,13 +613,17 @@ export interface WorldSaveMeta {
 
 export interface WorldSaveData extends WorldSaveMeta {
   timeOfDay: number;
+  weather?: WeatherType;
   player: PlayerState;
   // chunkKey ("dim:cx,cy") -> { "lx,ly": blockId }
   modifiedChunks: Record<string, Record<string, number>>;
   // key: "dim:wx,wy"
   furnaces: Record<string, FurnaceState>;
   chests: Record<string, ChestState>;
+  brewingStands?: Record<string, BrewingState>;
   saplings?: Record<string, number>;
+  crops?: Record<string, number>;
+  spawners?: Record<string, MobType>;
   dragonDefeated?: boolean;
 }
 
@@ -414,27 +636,39 @@ export interface HUDState {
   oxygen: number;
   maxOxygen: number;
   xp: number;
+  xpLevel: number;
+  xpProgress: number;
   selectedSlot: number;
   hotbar: (ItemStack | null)[];
   inventory: (ItemStack | null)[];
   armor: (ItemStack | null)[];
+  offhand: ItemStack | null;
+  skinId: PlayerSkinId;
+  effects: StatusEffect[];
+  onFire: boolean;
   biome: BiomeType;
   dim: DimensionId;
   dayCount: number;
   timeOfDay: number;
+  weather: WeatherType;
+  difficulty: Difficulty;
   coords: { x: number; y: number };
   gameMode: GameMode;
   flying: boolean;
+  sneaking: boolean;
   activeModal: ActiveModalType;
   activeBlockPos: { x: number; y: number } | null;
   activeFurnace: FurnaceState | null;
   activeChest: ChestState | null;
+  activeBrewing: BrewingState | null;
+  activeVillager: { uid: number; profession: VillagerProfession } | null;
   muted: boolean;
   mobileMode: boolean;
   statusToast: string | null;
   portalProgress: number;
-  // Dragon Boss Bar
+  // Boss Bars
   dragonBar: { hp: number; maxHp: number; alive: boolean } | null;
+  witherBar: { hp: number; maxHp: number; alive: boolean } | null;
   // Multiplayer HUD
   isMultiplayer: boolean;
   roomId: string | null;

@@ -1,4 +1,4 @@
-import { BlockId, DimensionId } from './types';
+import { BiomeType, BlockId, DimensionId, WeatherType } from './types';
 import { getBlockDef } from './blocks';
 import { World, WORLD_HEIGHT } from './worldGen';
 
@@ -54,7 +54,7 @@ export function computeLightGrid(
       if (wy >= minY) {
         let lv = sky;
         if (def.lightLevel > lv) lv = def.lightLevel;
-        if (b === BlockId.Furnace) {
+        if (b === BlockId.Furnace || b === BlockId.BlastFurnace || b === BlockId.Smoker) {
           const f = world.furnaces[`${dim}:${wx},${wy}`];
           if (f && f.burnTime > 0) lv = Math.max(lv, 13);
         }
@@ -128,7 +128,8 @@ export function drawSkyAndParallax(
   cameraX: number,
   cameraY: number,
   timeOfDay: number,
-  dim: DimensionId = DimensionId.Overworld
+  dim: DimensionId = DimensionId.Overworld,
+  weather: WeatherType = 'clear'
 ) {
   if (dim === DimensionId.Nether) {
     const grad = ctx.createLinearGradient(0, 0, 0, height);
@@ -271,5 +272,55 @@ export function drawSkyAndParallax(
     const h = 28 + Math.abs(Math.cos(worldIdx * 1.31)) * 42;
     const drawX = sx - subX;
     ctx.fillRect(Math.floor(drawX), Math.floor(horizonBase + 25 - h), step2 + 1, height);
+  }
+
+  if (weather !== 'clear') {
+    const stormAlpha = weather === 'thunder' ? 0.34 : 0.18;
+    ctx.fillStyle = `rgba(30, 41, 59, ${stormAlpha})`;
+    ctx.fillRect(0, 0, width, height);
+  }
+}
+
+export function drawWeatherOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  weather: WeatherType,
+  timeSec: number,
+  lightningFlash: number,
+  biome: BiomeType
+) {
+  if (weather === 'clear' && lightningFlash <= 0) return;
+
+  const isSnow =
+    weather === 'snow' ||
+    ((weather === 'rain' || weather === 'thunder') &&
+      (biome === BiomeType.Snow || biome === BiomeType.Taiga));
+
+  if (isSnow) {
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.8)';
+    for (let i = 0; i < 85; i++) {
+      const fx = (((i * 193 + timeSec * (24 + (i % 4) * 9) + Math.sin(timeSec * 1.6 + i) * 18) % width) + width) % width;
+      const fy = (((i * 271 + timeSec * (78 + (i % 5) * 14)) % height) + height) % height;
+      const sz = i % 3 === 0 ? 4 : 3;
+      ctx.fillRect(Math.floor(fx), Math.floor(fy), sz, sz);
+    }
+  } else if (weather === 'rain' || weather === 'thunder') {
+    ctx.strokeStyle = weather === 'thunder' ? 'rgba(147, 197, 253, 0.55)' : 'rgba(125, 211, 252, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const count = weather === 'thunder' ? 120 : 80;
+    for (let i = 0; i < count; i++) {
+      const rx = (((i * 157 - timeSec * 140) % width) + width) % width;
+      const ry = (((i * 229 + timeSec * (540 + (i % 4) * 60)) % height) + height) % height;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 14);
+    }
+    ctx.stroke();
+  }
+
+  if (lightningFlash > 0.01) {
+    ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.7, lightningFlash * 0.7)})`;
+    ctx.fillRect(0, 0, width, height);
   }
 }

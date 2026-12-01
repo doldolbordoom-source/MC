@@ -1,11 +1,14 @@
 import {
   BlockId,
+  Difficulty,
   DimensionId,
   EndCrystalEntity,
   EnderDragonState,
   MobEntity,
   MobType,
   ProjectileEntity,
+  VillagerProfession,
+  WitherState,
 } from './types';
 import { getBlockDef } from './blocks';
 import { END_ISLAND_Y, World } from './worldGen';
@@ -26,11 +29,13 @@ export interface MobTargetPlayer {
   hp: number;
   isCreative: boolean;
   wearsGold: boolean;
+  invisible?: boolean;
 }
 
 export interface MobSpec {
   hostile: boolean;
   flying?: boolean;
+  aquatic?: boolean;
   width: number;
   height: number;
   maxHp: number;
@@ -206,9 +211,164 @@ export const MOB_SPECS: Record<MobType, MobSpec> = {
       { id: 'wither_skull', min: 0, max: 1 },
     ],
   },
+  // New Friendly & Neutral Mobs
+  [MobType.Horse]: {
+    hostile: false,
+    width: 1.2,
+    height: 1.45,
+    maxHp: 22,
+    speed: 4.5,
+    damage: 0,
+    drops: [{ id: 'leather', min: 1, max: 2 }],
+  },
+  [MobType.Donkey]: {
+    hostile: false,
+    width: 1.1,
+    height: 1.3,
+    maxHp: 18,
+    speed: 3.6,
+    damage: 0,
+    drops: [{ id: 'leather', min: 1, max: 2 }],
+  },
+  [MobType.Wolf]: {
+    hostile: false,
+    width: 0.75,
+    height: 0.8,
+    maxHp: 12,
+    speed: 3.6,
+    damage: 4,
+    drops: [{ id: 'bone', min: 0, max: 1 }],
+  },
+  [MobType.Cat]: {
+    hostile: false,
+    width: 0.65,
+    height: 0.65,
+    maxHp: 10,
+    speed: 3.2,
+    damage: 0,
+    drops: [{ id: 'string', min: 0, max: 2 }],
+  },
+  [MobType.Rabbit]: {
+    hostile: false,
+    width: 0.55,
+    height: 0.55,
+    maxHp: 5,
+    speed: 3.0,
+    damage: 0,
+    drops: [{ id: 'leather', min: 0, max: 1 }],
+  },
+  [MobType.Turtle]: {
+    hostile: false,
+    aquatic: true,
+    width: 0.95,
+    height: 0.6,
+    maxHp: 24,
+    speed: 1.8,
+    damage: 0,
+    drops: [{ id: 'scute', min: 1, max: 1 }],
+  },
+  [MobType.Fox]: {
+    hostile: false,
+    width: 0.75,
+    height: 0.68,
+    maxHp: 10,
+    speed: 3.4,
+    damage: 2,
+    drops: [{ id: 'feather', min: 0, max: 1 }],
+  },
+  [MobType.Bee]: {
+    hostile: false,
+    flying: true,
+    width: 0.6,
+    height: 0.55,
+    maxHp: 10,
+    speed: 2.8,
+    damage: 2,
+    drops: [{ id: 'honeycomb', min: 1, max: 1 }],
+  },
+  // New Hostile Mobs
+  [MobType.Witch]: {
+    hostile: true,
+    width: 0.65,
+    height: 1.85,
+    maxHp: 26,
+    speed: 2.5,
+    damage: 4,
+    drops: [
+      { id: 'glass_bottle', min: 1, max: 2 },
+      { id: 'redstone', min: 1, max: 3 },
+      { id: 'glowstone_dust', min: 1, max: 2 },
+    ],
+  },
+  [MobType.Slime]: {
+    hostile: true,
+    width: 1.0,
+    height: 1.0,
+    maxHp: 16,
+    speed: 2.4,
+    damage: 3,
+    drops: [{ id: 'emerald', min: 0, max: 1 }],
+  },
+  [MobType.Drowned]: {
+    hostile: true,
+    aquatic: true,
+    width: 0.65,
+    height: 1.75,
+    maxHp: 20,
+    speed: 2.7,
+    damage: 3.5,
+    drops: [
+      { id: 'rotten_flesh', min: 1, max: 2 },
+      { id: 'copper_ingot', min: 0, max: 1 },
+      { id: 'nautilus_shell', min: 0, max: 1 },
+    ],
+  },
+  [MobType.Phantom]: {
+    hostile: true,
+    flying: true,
+    width: 1.25,
+    height: 0.65,
+    maxHp: 20,
+    speed: 4.4,
+    damage: 4.5,
+    drops: [{ id: 'feather', min: 1, max: 2 }],
+  },
+  [MobType.Pillager]: {
+    hostile: true,
+    width: 0.68,
+    height: 1.8,
+    maxHp: 24,
+    speed: 2.8,
+    damage: 4.5,
+    drops: [
+      { id: 'emerald', min: 1, max: 2 },
+      { id: 'arrow', min: 2, max: 4 },
+    ],
+  },
+  [MobType.Guardian]: {
+    hostile: true,
+    aquatic: true,
+    width: 0.95,
+    height: 0.95,
+    maxHp: 30,
+    speed: 3.1,
+    damage: 5,
+    drops: [
+      { id: 'prismarine_shard', min: 1, max: 3 },
+      { id: 'raw_cod', min: 1, max: 2 },
+    ],
+  },
 };
 
-export function createMob(type: MobType, x: number, y: number, dim: DimensionId): MobEntity {
+const PROFESSIONS: VillagerProfession[] = ['farmer', 'blacksmith', 'librarian', 'cleric', 'fletcher'];
+
+export function createMob(
+  type: MobType,
+  x: number,
+  y: number,
+  dim: DimensionId,
+  profession?: VillagerProfession
+): MobEntity {
   const spec = MOB_SPECS[type];
   return {
     uid: allocUid(),
@@ -234,6 +394,10 @@ export function createMob(type: MobType, x: number, y: number, dim: DimensionId)
     attackCooldown: 0,
     fuseTimer: 0,
     fusing: false,
+    profession:
+      type === MobType.Villager
+        ? profession ?? PROFESSIONS[Math.floor(Math.random() * PROFESSIONS.length)]
+        : undefined,
   };
 }
 
@@ -359,16 +523,24 @@ export function updateMobs(
   players: MobTargetPlayer[],
   timeOfDay: number,
   dt: number,
-  cb: MobUpdateCallbacks
+  cb: MobUpdateCallbacks,
+  difficulty: Difficulty = 'normal'
 ) {
   const night = isNightTime(timeOfDay);
+  const diffMul = difficulty === 'easy' ? 0.65 : difficulty === 'hard' ? 1.5 : 1.0;
 
   for (let i = mobs.length - 1; i >= 0; i--) {
     const m = mobs[i];
+    if (difficulty === 'peaceful' && m.hostile) {
+      mobs.splice(i, 1);
+      continue;
+    }
     const spec = MOB_SPECS[m.type];
     m.animTime += dt * (Math.abs(m.vx) > 0.2 ? 3.2 : 1.0);
     if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
     if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - dt);
+    if (m.loveTimer && m.loveTimer > 0) m.loveTimer = Math.max(0, m.loveTimer - dt);
+    if (m.breedCooldown && m.breedCooldown > 0) m.breedCooldown = Math.max(0, m.breedCooldown - dt);
 
     // Find nearest living player in same dimension
     let target: MobTargetPlayer | null = null;
@@ -387,8 +559,27 @@ export function updateMobs(
       continue;
     }
 
-    // Overworld sunlight burn for Zombies & Skeletons
-    if (m.dim === DimensionId.Overworld && !night && (m.type === MobType.Zombie || m.type === MobType.Skeleton)) {
+    // Mounted Horse/Donkey stays synced to rider
+    if (m.ridingPlayerId) {
+      const rider = players.find((p) => p.id === m.ridingPlayerId);
+      if (!rider || rider.hp <= 0 || rider.dim !== m.dim) {
+        m.ridingPlayerId = undefined;
+      } else {
+        m.x = rider.x;
+        m.y = rider.y + rider.height - m.height + 0.15;
+        m.vx = 0;
+        m.vy = 0;
+        m.facing = rider.x >= m.x ? 1 : m.facing;
+        continue;
+      }
+    }
+
+    // Overworld sunlight burn for Zombies, Skeletons & Phantoms
+    if (
+      m.dim === DimensionId.Overworld &&
+      !night &&
+      (m.type === MobType.Zombie || m.type === MobType.Skeleton || m.type === MobType.Phantom)
+    ) {
       const lx = Math.floor(m.x);
       const ly = Math.floor(m.y);
       let hasRoof = false;
@@ -417,14 +608,52 @@ export function updateMobs(
       continue;
     }
 
+    // Tamed Wolf AI: attacks nearby hostile mobs or follows owner
+    if (m.type === MobType.Wolf && m.tamed) {
+      let prey: MobEntity | null = null;
+      let preyDist = 14;
+      for (const other of mobs) {
+        if (other.dim === m.dim && other.hostile && other.hp > 0) {
+          const pd = Math.hypot(other.x - m.x, other.y - m.y);
+          if (pd < preyDist) {
+            preyDist = pd;
+            prey = other;
+          }
+        }
+      }
+      if (prey) {
+        const wDir: -1 | 1 = prey.x >= m.x ? 1 : -1;
+        m.facing = wDir;
+        m.moveDir = wDir;
+        m.vx = wDir * spec.speed * 1.2;
+        if (preyDist < 1.3 && m.attackCooldown <= 0) {
+          m.attackCooldown = 0.85;
+          prey.hp -= spec.damage;
+          prey.hurtTimer = 0.2;
+          prey.vx = wDir * 4;
+          prey.vy = -3;
+        }
+      } else if (bestDist > 4 && bestDist < 28) {
+        const wDir: -1 | 1 = target.x >= m.x ? 1 : -1;
+        m.facing = wDir;
+        m.moveDir = wDir;
+        m.vx = wDir * spec.speed;
+      } else {
+        wanderAI(m, spec.speed, dt);
+      }
+      moveAndCollideMob(m, world, dt);
+      continue;
+    }
+
     const dx = target.x - m.x;
     const dy = (target.y + target.height * 0.5) - (m.y + m.height * 0.5);
+    const detectRange = target.invisible ? 3.5 : 22;
     const isAggro =
       (m.hostile || m.aggro) &&
       !(m.type === MobType.Piglin && target.wearsGold && !m.aggro) &&
       !(m.type === MobType.Enderman && !m.aggro && m.dim === DimensionId.Overworld && bestDist > 4.5);
 
-    if (isAggro && !target.isCreative && target.hp > 0 && bestDist < 22) {
+    if (isAggro && !target.isCreative && target.hp > 0 && bestDist < detectRange) {
       const dir: -1 | 1 = dx >= 0 ? 1 : -1;
       m.facing = dir;
 
@@ -451,7 +680,7 @@ export function updateMobs(
           m.moveDir = dir;
           m.vx = dir * spec.speed;
         }
-      } else if (m.type === MobType.Skeleton) {
+      } else if (m.type === MobType.Skeleton || m.type === MobType.Pillager || m.type === MobType.Witch) {
         if (bestDist < 5.0) {
           m.moveDir = (dir === 1 ? -1 : 1) as -1 | 1;
           m.vx = m.moveDir * spec.speed;
@@ -462,60 +691,72 @@ export function updateMobs(
           m.moveDir = 0;
           m.vx *= 0.8;
         }
-        if (m.attackCooldown <= 0 && bestDist < 14) {
-          m.attackCooldown = 2.1;
-          const speed = 13.5;
+        if (m.attackCooldown <= 0 && bestDist < 15) {
+          m.attackCooldown = m.type === MobType.Witch ? 2.6 : 2.1;
+          const speed = m.type === MobType.Witch ? 10.5 : 14;
           const angle = Math.atan2(dy - 0.5, dx);
           cb.onSpawnProjectile({
             uid: allocUid(),
             dim: m.dim,
-            kind: 'arrow',
+            kind: m.type === MobType.Witch ? 'potion' : 'arrow',
             x: m.x + dir * 0.4,
             y: m.y + m.height * 0.35,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed - 1.5,
             fromHostile: true,
-            damage: spec.damage,
+            damage: spec.damage * diffMul,
             life: 3.5,
           });
         }
-      } else if (m.type === MobType.Ghast || m.type === MobType.Blaze) {
-        // Flying ranged Nether mobs
-        const idealDist = m.type === MobType.Ghast ? 11 : 7;
-        const hoverOffset = m.type === MobType.Ghast ? -5.5 : -2.5;
-        if (bestDist < idealDist - 2) m.vx = -dir * spec.speed;
-        else if (bestDist > idealDist + 2) m.vx = dir * spec.speed;
-        else m.vx *= 0.85;
-        const desiredY = target.y + hoverOffset + Math.sin(m.animTime * 0.7) * 1.2;
-        m.vy = Math.max(-3, Math.min(3, (desiredY - m.y) * 1.4));
+      } else if (m.type === MobType.Ghast || m.type === MobType.Blaze || m.type === MobType.Phantom) {
+        if (m.type === MobType.Phantom) {
+          m.vx = dir * spec.speed;
+          const targetY = target.y + Math.sin(m.animTime * 2) * 1.4 - (bestDist > 4 ? 3.0 : 0.2);
+          m.vy = Math.max(-4.5, Math.min(4.5, (targetY - m.y) * 2.2));
+          if (bestDist < 1.5 && m.attackCooldown <= 0) {
+            m.attackCooldown = 1.2;
+            cb.onDamagePlayer(target.id, spec.damage * diffMul, dir * 5.0);
+          }
+        } else {
+          const idealDist = m.type === MobType.Ghast ? 11 : 7;
+          const hoverOffset = m.type === MobType.Ghast ? -5.5 : -2.5;
+          if (bestDist < idealDist - 2) m.vx = -dir * spec.speed;
+          else if (bestDist > idealDist + 2) m.vx = dir * spec.speed;
+          else m.vx *= 0.85;
+          const desiredY = target.y + hoverOffset + Math.sin(m.animTime * 0.7) * 1.2;
+          m.vy = Math.max(-3, Math.min(3, (desiredY - m.y) * 1.4));
 
-        if (m.attackCooldown <= 0 && bestDist < 20) {
-          m.attackCooldown = m.type === MobType.Ghast ? 3.1 : 2.3;
-          const angle = Math.atan2(dy, dx);
-          const count = m.type === MobType.Blaze ? 3 : 1;
-          for (let b = 0; b < count; b++) {
-            const spread = (b - (count - 1) / 2) * 0.14;
-            const spd = m.type === MobType.Ghast ? 9.5 : 11.5;
-            cb.onSpawnProjectile({
-              uid: allocUid(),
-              dim: m.dim,
-              kind: 'fireball',
-              x: m.x + dir * 0.8,
-              y: m.y + m.height * 0.4,
-              vx: Math.cos(angle + spread) * spd,
-              vy: Math.sin(angle + spread) * spd,
-              fromHostile: true,
-              damage: spec.damage,
-              life: 3.5,
-            });
+          if (m.attackCooldown <= 0 && bestDist < 20) {
+            m.attackCooldown = m.type === MobType.Ghast ? 3.1 : 2.3;
+            const angle = Math.atan2(dy, dx);
+            const count = m.type === MobType.Blaze ? 3 : 1;
+            for (let b = 0; b < count; b++) {
+              const spread = (b - (count - 1) / 2) * 0.14;
+              const spd = m.type === MobType.Ghast ? 9.5 : 11.5;
+              cb.onSpawnProjectile({
+                uid: allocUid(),
+                dim: m.dim,
+                kind: 'fireball',
+                x: m.x + dir * 0.8,
+                y: m.y + m.height * 0.4,
+                vx: Math.cos(angle + spread) * spd,
+                vy: Math.sin(angle + spread) * spd,
+                fromHostile: true,
+                damage: spec.damage * diffMul,
+                life: 3.5,
+              });
+            }
           }
         }
       } else {
-        // Melee chase (Zombie, Spider, Enderman, MagmaCube, Piglin, ZombiePiglin, WitherSkeleton)
+        // Melee & Aquatic chase (Zombie, Spider, Enderman, MagmaCube, Slime, Drowned, Guardian, Piglin, ZombiePiglin, WitherSkeleton, Wolf, Bee)
         m.moveDir = dir;
         m.vx = dir * spec.speed;
-        if (m.type === MobType.MagmaCube && m.onGround) {
-          m.vy = -8.4;
+        if (spec.aquatic && m.inWater) {
+          m.vy = Math.max(-3.5, Math.min(3.5, dy * 1.6));
+        }
+        if ((m.type === MobType.MagmaCube || m.type === MobType.Slime) && m.onGround) {
+          m.vy = -7.8;
         }
         if (m.type === MobType.Spider && m.onGround && bestDist < 5 && bestDist > 1.8 && Math.random() < 0.03) {
           m.vy = -7.2;
@@ -523,7 +764,7 @@ export function updateMobs(
         }
         if (bestDist < 1.35 && m.attackCooldown <= 0) {
           m.attackCooldown = 1.0;
-          cb.onDamagePlayer(target.id, spec.damage, dir * 5.5);
+          cb.onDamagePlayer(target.id, spec.damage * diffMul, dir * 5.5);
         }
       }
     } else {
@@ -553,6 +794,9 @@ export function updateMobs(
         }
       } else {
         wanderAI(m, spec.speed, dt);
+        if (m.type === MobType.Rabbit && m.onGround && m.moveDir !== 0) {
+          m.vy = -5.5;
+        }
       }
     }
 
@@ -875,6 +1119,142 @@ export function drawEnderDragon(
   ctx.restore();
 }
 
+// --- THE WITHER BOSS ---
+
+export function createWither(x: number, y: number, dim: DimensionId): WitherState {
+  return {
+    active: true,
+    alive: true,
+    dim,
+    x,
+    y: y - 2,
+    vx: 0,
+    vy: 0,
+    hp: 300,
+    maxHp: 300,
+    facing: 1,
+    chargeTimer: 2.0,
+    attackTimer: 1.5,
+    hurtTimer: 0,
+    aiTimer: 0,
+  };
+}
+
+export function updateWither(
+  wither: WitherState,
+  players: MobTargetPlayer[],
+  dt: number,
+  cb: {
+    onSpawnProjectile: (proj: ProjectileEntity) => void;
+    onWitherDefeated: (x: number, y: number, dim: DimensionId) => void;
+  },
+  difficulty: Difficulty = 'normal'
+) {
+  if (!wither.alive) return;
+  if (wither.hurtTimer > 0) wither.hurtTimer = Math.max(0, wither.hurtTimer - dt);
+  wither.aiTimer += dt;
+
+  if (wither.chargeTimer > 0) {
+    wither.chargeTimer = Math.max(0, wither.chargeTimer - dt);
+    return;
+  }
+
+  if (wither.hp <= 0) {
+    wither.hp = 0;
+    wither.alive = false;
+    wither.active = false;
+    cb.onWitherDefeated(wither.x, wither.y, wither.dim);
+    return;
+  }
+
+  const sameDim = players.filter((p) => p.dim === wither.dim && !p.isCreative && p.hp > 0);
+  const target =
+    sameDim.length > 0
+      ? sameDim.reduce((a, b) =>
+          Math.hypot(a.x - wither.x, a.y - wither.y) < Math.hypot(b.x - wither.x, b.y - wither.y) ? a : b
+        )
+      : players.find((p) => p.dim === wither.dim) ?? null;
+
+  if (!target) return;
+
+  const hoverX = target.x + Math.sin(wither.aiTimer * 0.9) * 9;
+  const hoverY = target.y - 6.5 + Math.cos(wither.aiTimer * 1.4) * 1.8;
+  wither.vx += (Math.max(-8, Math.min(8, (hoverX - wither.x) * 1.6)) - wither.vx) * Math.min(1, dt * 4);
+  wither.vy += (Math.max(-6, Math.min(6, (hoverY - wither.y) * 2.0)) - wither.vy) * Math.min(1, dt * 4);
+  wither.x += wither.vx * dt;
+  wither.y += wither.vy * dt;
+  wither.facing = target.x >= wither.x ? 1 : -1;
+
+  const diffMul = difficulty === 'easy' ? 0.7 : difficulty === 'hard' ? 1.4 : 1.0;
+  wither.attackTimer -= dt;
+  if (wither.attackTimer <= 0 && !target.isCreative) {
+    wither.attackTimer = wither.hp < wither.maxHp * 0.5 ? 1.05 : 1.55;
+    const ang = Math.atan2(target.y - wither.y, target.x - wither.x);
+    cb.onSpawnProjectile({
+      uid: allocUid(),
+      dim: wither.dim,
+      kind: 'wither_skull',
+      x: wither.x + wither.facing * 1.2,
+      y: wither.y + 0.5,
+      vx: Math.cos(ang) * 14.5,
+      vy: Math.sin(ang) * 14.5,
+      fromHostile: true,
+      damage: 8 * diffMul,
+      life: 4.0,
+    });
+  }
+}
+
+export function drawWither(
+  ctx: CanvasRenderingContext2D,
+  wither: WitherState,
+  tileSize: number,
+  camX: number,
+  camY: number
+) {
+  if (!wither.alive) return;
+  const sx = Math.round(wither.x * tileSize - camX);
+  const sy = Math.round(wither.y * tileSize - camY);
+  const bob = Math.sin(wither.aiTimer * 3.5) * 4;
+
+  ctx.save();
+  ctx.translate(sx, sy + bob);
+  const bodyCol = wither.hurtTimer > 0 ? '#9f1239' : wither.chargeTimer > 0 ? '#e2e8f0' : '#1c1917';
+  const ribCol = '#57534e';
+
+  // Armor aura below 50% HP
+  if (wither.hp < wither.maxHp * 0.5) {
+    ctx.strokeStyle = 'rgba(147, 197, 253, 0.7)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-26, -34, 52, 68);
+  }
+
+  // Spine & Ribs
+  ctx.fillStyle = bodyCol;
+  ctx.fillRect(-6, -12, 12, 42);
+  ctx.fillStyle = ribCol;
+  for (let r = -6; r <= 18; r += 8) {
+    ctx.fillRect(-16, r, 32, 4);
+  }
+
+  // Side Skulls + Center Head
+  ctx.fillStyle = bodyCol;
+  ctx.fillRect(-26, -24, 14, 14);
+  ctx.fillRect(12, -24, 14, 14);
+  ctx.fillRect(-10, -32, 20, 20);
+
+  // Glowing Eyes
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(-23, -19, 3, 3);
+  ctx.fillRect(-17, -19, 3, 3);
+  ctx.fillRect(15, -19, 3, 3);
+  ctx.fillRect(21, -19, 3, 3);
+  ctx.fillRect(-6, -25, 4, 4);
+  ctx.fillRect(2, -25, 4, 4);
+
+  ctx.restore();
+}
+
 export function drawMob(
   ctx: CanvasRenderingContext2D,
   mob: MobEntity,
@@ -1113,6 +1493,100 @@ export function drawMob(
     ctx.fillRect(w * 0.34, -h * 0.74, w * 0.12, h * 0.12);
     ctx.fillStyle = '#181818';
     ctx.fillRect(w * 0.32, -h * 0.9, 2, 2);
+  } else if (mob.type === MobType.Horse || mob.type === MobType.Donkey) {
+    const isH = mob.type === MobType.Horse;
+    const coat = isH ? '#8c552b' : '#78716c';
+    const mane = isH ? '#3b210e' : '#44403c';
+    ctx.fillStyle = mane;
+    ctx.fillRect(-w * 0.28, -h * 0.4, 5, h * 0.4);
+    ctx.fillRect(w * 0.16, -h * 0.4, 5, h * 0.4);
+    ctx.fillStyle = coat;
+    ctx.fillRect(-w * 0.36, -h * 0.72, w * 0.68, h * 0.36);
+    ctx.fillRect(w * 0.14, -h * 0.98, w * 0.22, h * 0.32);
+    ctx.fillRect(w * 0.2, -h * 0.96, w * 0.28, h * 0.16);
+    ctx.fillStyle = mane;
+    ctx.fillRect(w * 0.1, -h * 0.96, 4, h * 0.24);
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(w * 0.36, -h * 0.92, 3, 3);
+  } else if (mob.type === MobType.Wolf || mob.type === MobType.Fox || mob.type === MobType.Cat) {
+    const body = mob.type === MobType.Wolf ? '#d6d3d1' : mob.type === MobType.Fox ? '#ea580c' : '#f59e0b';
+    ctx.fillStyle = body;
+    ctx.fillRect(-w * 0.3, -h * 0.32, 4, h * 0.32);
+    ctx.fillRect(w * 0.15, -h * 0.32, 4, h * 0.32);
+    ctx.fillRect(-w * 0.38, -h * 0.66, w * 0.68, h * 0.36);
+    ctx.fillRect(w * 0.15, -h * 0.88, w * 0.32, h * 0.32);
+    if (mob.type === MobType.Wolf && mob.tamed) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(w * 0.14, -h * 0.66, 5, h * 0.18);
+    }
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(w * 0.36, -h * 0.78, 3, 3);
+  } else if (mob.type === MobType.Rabbit) {
+    ctx.fillStyle = '#e7e5e4';
+    ctx.fillRect(-w * 0.35, -h * 0.55, w * 0.65, h * 0.55);
+    ctx.fillRect(w * 0.08, -h * 0.85, w * 0.32, h * 0.35);
+    ctx.fillRect(w * 0.12, -h * 1.15, 3, h * 0.32);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(w * 0.32, -h * 0.72, 2, 2);
+  } else if (mob.type === MobType.Turtle) {
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(-w * 0.4, -h * 0.75, w * 0.72, h * 0.55);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(w * 0.2, -h * 0.55, w * 0.25, h * 0.32);
+    ctx.fillRect(-w * 0.35, -h * 0.22, 5, h * 0.22);
+    ctx.fillRect(w * 0.1, -h * 0.22, 5, h * 0.22);
+  } else if (mob.type === MobType.Bee) {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-w * 0.4, -h * 0.75, w * 0.8, h * 0.55);
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(-w * 0.15, -h * 0.75, 4, h * 0.55);
+    ctx.fillRect(w * 0.1, -h * 0.75, 4, h * 0.55);
+    ctx.fillStyle = 'rgba(240,249,255,0.85)';
+    ctx.fillRect(-4, -h * 0.95 + Math.sin(mob.animTime * 18) * 3, 10, 5);
+  } else if (mob.type === MobType.Slime) {
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.78)';
+    ctx.fillRect(-w * 0.48, -h * 0.95, w * 0.96, h * 0.95);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(-w * 0.3, -h * 0.75, w * 0.6, h * 0.55);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(w * 0.1, -h * 0.65, 5, 4);
+  } else if (mob.type === MobType.Witch || mob.type === MobType.Pillager || mob.type === MobType.Drowned) {
+    const isWitch = mob.type === MobType.Witch;
+    const isDrowned = mob.type === MobType.Drowned;
+    const bodyCol = isWitch ? '#581c87' : isDrowned ? '#115e59' : '#475569';
+    const headCol = isDrowned ? '#2dd4bf' : '#94a3b8';
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-w * 0.22, -h * 0.38, w * 0.44, h * 0.38);
+    ctx.fillStyle = bodyCol;
+    ctx.fillRect(-w * 0.3, -h * 0.72, w * 0.6, h * 0.35);
+    ctx.fillStyle = headCol;
+    ctx.fillRect(-w * 0.32, -h * 0.98, w * 0.64, h * 0.26);
+    if (isWitch) {
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-w * 0.44, -h * 1.02, w * 0.88, 5);
+      ctx.fillRect(-w * 0.22, -h * 1.24, w * 0.44, h * 0.22);
+    }
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(w * 0.12, -h * 0.9, 4, 3);
+  } else if (mob.type === MobType.Phantom) {
+    const wing = Math.sin(mob.animTime * 9) * 8;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-w * 0.45, -h * 0.6, w * 0.9, h * 0.38);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-w * 0.25, -h * 0.8 + wing, w * 0.5, 6);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(w * 0.3, -h * 0.55, 4, 3);
+  } else if (mob.type === MobType.Guardian) {
+    ctx.fillStyle = '#14b8a6';
+    ctx.fillRect(-w * 0.42, -h * 0.88, w * 0.84, h * 0.8);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(-w * 0.48, -h * 0.94, 4, 4);
+    ctx.fillRect(w * 0.38, -h * 0.94, 4, 4);
+    ctx.fillRect(-w * 0.48, -h * 0.18, 4, 4);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(w * 0.08, -h * 0.64, 8, 8);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(w * 0.14, -h * 0.58, 4, 4);
   }
 
   if (hurt) {

@@ -19,11 +19,28 @@ export interface BlockDefinition {
   lightLevel: number;
   lightOpacity: number;
   soundMaterial: SoundMaterial;
-  interactable?: 'crafting_table' | 'furnace' | 'chest';
+  interactable?:
+    | 'crafting_table'
+    | 'furnace'
+    | 'blast_furnace'
+    | 'smoker'
+    | 'chest'
+    | 'dispenser'
+    | 'dropper'
+    | 'hopper'
+    | 'anvil'
+    | 'enchanting_table'
+    | 'brewing_stand'
+    | 'grindstone'
+    | 'smithing_table'
+    | 'loom'
+    | 'stonecutter';
   hurtOnTouch?: number;
   isHalfBlock?: boolean;
   climbable?: boolean;
   isSapling?: boolean;
+  isCrop?: boolean;
+  isRedstone?: boolean;
 }
 
 export const BLOCK_DEFS: Record<BlockId, BlockDefinition> = {
@@ -1730,6 +1747,480 @@ export const BLOCK_DEFS: Record<BlockId, BlockDefinition> = {
     lightLevel: 0,
     lightOpacity: 0,
     soundMaterial: 'stone',
+  },
+  // --- STAGE 1 UPGRADE BLOCKS (98..173) ---
+  [BlockId.CherryWood]: {
+    id: BlockId.CherryWood, itemId: 'cherry_wood', name: 'Cherry Log',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.2,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'cherry_wood', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.CherryLeaves]: {
+    id: BlockId.CherryLeaves, itemId: 'cherry_leaves', name: 'Cherry Leaves',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.3,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'cherry_leaves', dropCount: 1,
+    lightLevel: 0, lightOpacity: 2, soundMaterial: 'grass',
+  },
+  [BlockId.CherrySapling]: {
+    id: BlockId.CherrySapling, itemId: 'cherry_sapling', name: 'Cherry Sapling',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'cherry_sapling', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isSapling: true,
+  },
+  [BlockId.StrippedOakWood]: {
+    id: BlockId.StrippedOakWood, itemId: 'stripped_oak_wood', name: 'Stripped Oak Log',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.1,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'stripped_oak_wood', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.StrippedBirchWood]: {
+    id: BlockId.StrippedBirchWood, itemId: 'stripped_birch_wood', name: 'Stripped Birch Log',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.1,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'stripped_birch_wood', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.StrippedSpruceWood]: {
+    id: BlockId.StrippedSpruceWood, itemId: 'stripped_spruce_wood', name: 'Stripped Spruce Log',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.1,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'stripped_spruce_wood', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.StrippedCherryWood]: {
+    id: BlockId.StrippedCherryWood, itemId: 'stripped_cherry_wood', name: 'Stripped Cherry Log',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.1,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'stripped_cherry_wood', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.RedSand]: {
+    id: BlockId.RedSand, itemId: 'red_sand', name: 'Red Sand',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.65,
+    preferredTool: ToolCategory.Shovel, minTier: ToolTier.Hand, dropItemId: 'red_sand', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'sand',
+  },
+  [BlockId.RedSandstone]: {
+    id: BlockId.RedSandstone, itemId: 'red_sandstone', name: 'Red Sandstone',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.0,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'red_sandstone', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.Mycelium]: {
+    id: BlockId.Mycelium, itemId: 'mycelium', name: 'Mycelium',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.Shovel, minTier: ToolTier.Hand, dropItemId: 'dirt', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.Fern]: {
+    id: BlockId.Fern, itemId: 'fern', name: 'Fern',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'fern', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass',
+  },
+  [BlockId.Bamboo]: {
+    id: BlockId.Bamboo, itemId: 'bamboo', name: 'Bamboo',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'bamboo', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'wood',
+  },
+  [BlockId.DeadBush]: {
+    id: BlockId.DeadBush, itemId: 'dead_bush', name: 'Dead Bush',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.05,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'stick', dropCount: 2,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass',
+  },
+  [BlockId.LilyPad]: {
+    id: BlockId.LilyPad, itemId: 'lily_pad', name: 'Lily Pad',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'lily_pad', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isHalfBlock: true,
+  },
+  [BlockId.Prismarine]: {
+    id: BlockId.Prismarine, itemId: 'prismarine', name: 'Prismarine',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'prismarine', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.SeaLantern]: {
+    id: BlockId.SeaLantern, itemId: 'sea_lantern', name: 'Sea Lantern',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'sea_lantern', dropCount: 1,
+    lightLevel: 15, lightOpacity: 12, soundMaterial: 'glass',
+  },
+  // Crops & Farming
+  [BlockId.Farmland]: {
+    id: BlockId.Farmland, itemId: 'farmland', name: 'Farmland',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.7,
+    preferredTool: ToolCategory.Shovel, minTier: ToolTier.Hand, dropItemId: 'dirt', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'dirt',
+  },
+  [BlockId.WheatCrop]: {
+    id: BlockId.WheatCrop, itemId: 'wheat_seeds', name: 'Wheat Crop',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'wheat_seeds', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isCrop: true,
+  },
+  [BlockId.CarrotCrop]: {
+    id: BlockId.CarrotCrop, itemId: 'carrot', name: 'Carrot Crop',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'carrot', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isCrop: true,
+  },
+  [BlockId.PotatoCrop]: {
+    id: BlockId.PotatoCrop, itemId: 'potato', name: 'Potato Crop',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'potato', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isCrop: true,
+  },
+  [BlockId.BeetrootCrop]: {
+    id: BlockId.BeetrootCrop, itemId: 'beetroot_seeds', name: 'Beetroot Crop',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'beetroot_seeds', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'grass', isCrop: true,
+  },
+  [BlockId.Pumpkin]: {
+    id: BlockId.Pumpkin, itemId: 'pumpkin', name: 'Pumpkin',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.1,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'pumpkin', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.MelonBlock]: {
+    id: BlockId.MelonBlock, itemId: 'melon_block', name: 'Melon',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.0,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'melon_slice', dropCount: 4,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+  },
+  [BlockId.NetherWartCrop]: {
+    id: BlockId.NetherWartCrop, itemId: 'nether_wart', name: 'Nether Wart',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.08,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'nether_wart', dropCount: 1,
+    lightLevel: 2, lightOpacity: 0, soundMaterial: 'grass', isCrop: true,
+  },
+  // Building Colors & Utility
+  [BlockId.WhiteConcrete]: {
+    id: BlockId.WhiteConcrete, itemId: 'white_concrete', name: 'White Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'white_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.RedConcrete]: {
+    id: BlockId.RedConcrete, itemId: 'red_concrete', name: 'Red Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'red_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.BlueConcrete]: {
+    id: BlockId.BlueConcrete, itemId: 'blue_concrete', name: 'Blue Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'blue_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.YellowConcrete]: {
+    id: BlockId.YellowConcrete, itemId: 'yellow_concrete', name: 'Yellow Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'yellow_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.GreenConcrete]: {
+    id: BlockId.GreenConcrete, itemId: 'green_concrete', name: 'Green Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'green_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.BlackConcrete]: {
+    id: BlockId.BlackConcrete, itemId: 'black_concrete', name: 'Black Concrete',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'black_concrete', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.WhiteWool]: {
+    id: BlockId.WhiteWool, itemId: 'wool', name: 'White Wool',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'wool', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.RedWool]: {
+    id: BlockId.RedWool, itemId: 'red_wool', name: 'Red Wool',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'red_wool', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.BlueWool]: {
+    id: BlockId.BlueWool, itemId: 'blue_wool', name: 'Blue Wool',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'blue_wool', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.YellowWool]: {
+    id: BlockId.YellowWool, itemId: 'yellow_wool', name: 'Yellow Wool',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'yellow_wool', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.GreenWool]: {
+    id: BlockId.GreenWool, itemId: 'green_wool', name: 'Green Wool',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'green_wool', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass',
+  },
+  [BlockId.Terracotta]: {
+    id: BlockId.Terracotta, itemId: 'terracotta', name: 'Terracotta',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.0,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'terracotta', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.Lantern]: {
+    id: BlockId.Lantern, itemId: 'lantern', name: 'Lantern',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 1.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'lantern', dropCount: 1,
+    lightLevel: 15, lightOpacity: 0, soundMaterial: 'stone',
+  },
+  [BlockId.OakTrapdoorClosed]: {
+    id: BlockId.OakTrapdoorClosed, itemId: 'oak_trapdoor', name: 'Oak Trapdoor',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 1.2,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'oak_trapdoor', dropCount: 1,
+    lightLevel: 0, lightOpacity: 2, soundMaterial: 'wood', isHalfBlock: true,
+  },
+  [BlockId.OakTrapdoorOpen]: {
+    id: BlockId.OakTrapdoorOpen, itemId: 'oak_trapdoor_open', name: 'Oak Trapdoor (Open)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 1.2,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'oak_trapdoor', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'wood',
+  },
+  [BlockId.Spawner]: {
+    id: BlockId.Spawner, itemId: 'spawner', name: 'Monster Spawner',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 4.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'iron_bars', dropCount: 2, lightLevel: 4, lightOpacity: 2, soundMaterial: 'stone',
+  },
+  [BlockId.GoldBlock]: {
+    id: BlockId.GoldBlock, itemId: 'gold_block', name: 'Block of Gold',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 3.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Iron, requiresCorrectTool: true,
+    dropItemId: 'gold_block', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+  },
+  [BlockId.Beacon]: {
+    id: BlockId.Beacon, itemId: 'beacon', name: 'Beacon',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 3.0,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'beacon', dropCount: 1,
+    lightLevel: 15, lightOpacity: 0, soundMaterial: 'glass',
+  },
+  [BlockId.WitherSkullBlock]: {
+    id: BlockId.WitherSkullBlock, itemId: 'wither_skull', name: 'Wither Skeleton Skull',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 1.0,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'wither_skull', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone',
+  },
+  [BlockId.TNT]: {
+    id: BlockId.TNT, itemId: 'tnt', name: 'TNT',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.3,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'tnt', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'grass', isRedstone: true,
+  },
+  // Functional Stations
+  [BlockId.BlastFurnace]: {
+    id: BlockId.BlastFurnace, itemId: 'blast_furnace', name: 'Blast Furnace',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 3.4,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'blast_furnace', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+    interactable: 'blast_furnace',
+  },
+  [BlockId.Smoker]: {
+    id: BlockId.Smoker, itemId: 'smoker', name: 'Smoker',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 3.0,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'smoker', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+    interactable: 'smoker',
+  },
+  [BlockId.Anvil]: {
+    id: BlockId.Anvil, itemId: 'anvil', name: 'Anvil',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 4.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'anvil', dropCount: 1, lightLevel: 0, lightOpacity: 4, soundMaterial: 'stone',
+    interactable: 'anvil',
+  },
+  [BlockId.EnchantingTable]: {
+    id: BlockId.EnchantingTable, itemId: 'enchanting_table', name: 'Enchanting Table',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 4.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'enchanting_table', dropCount: 1, lightLevel: 8, lightOpacity: 4, soundMaterial: 'stone',
+    interactable: 'enchanting_table',
+  },
+  [BlockId.BrewingStand]: {
+    id: BlockId.BrewingStand, itemId: 'brewing_stand', name: 'Brewing Stand',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 1.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, dropItemId: 'brewing_stand', dropCount: 1,
+    lightLevel: 2, lightOpacity: 0, soundMaterial: 'stone',
+    interactable: 'brewing_stand',
+  },
+  [BlockId.Grindstone]: {
+    id: BlockId.Grindstone, itemId: 'grindstone', name: 'Grindstone',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 2.4,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, dropItemId: 'grindstone', dropCount: 1,
+    lightLevel: 0, lightOpacity: 4, soundMaterial: 'stone',
+    interactable: 'grindstone',
+  },
+  [BlockId.SmithingTable]: {
+    id: BlockId.SmithingTable, itemId: 'smithing_table', name: 'Smithing Table',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.0,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'smithing_table', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+    interactable: 'smithing_table',
+  },
+  [BlockId.Loom]: {
+    id: BlockId.Loom, itemId: 'loom', name: 'Loom',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.8,
+    preferredTool: ToolCategory.Axe, minTier: ToolTier.Hand, dropItemId: 'loom', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'wood',
+    interactable: 'loom',
+  },
+  [BlockId.Stonecutter]: {
+    id: BlockId.Stonecutter, itemId: 'stonecutter', name: 'Stonecutter',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'stonecutter', dropCount: 1, lightLevel: 0, lightOpacity: 4, soundMaterial: 'stone',
+    interactable: 'stonecutter',
+  },
+  // Redstone Components
+  [BlockId.RedstoneWireOff]: {
+    id: BlockId.RedstoneWireOff, itemId: 'redstone', name: 'Redstone Dust',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.05,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'redstone', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.RedstoneWireOn]: {
+    id: BlockId.RedstoneWireOn, itemId: 'redstone_wire_on', name: 'Redstone Wire (Powered)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.05,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'redstone', dropCount: 1,
+    lightLevel: 7, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.RedstoneTorchOn]: {
+    id: BlockId.RedstoneTorchOn, itemId: 'redstone_torch', name: 'Redstone Torch',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.1,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'redstone_torch', dropCount: 1,
+    lightLevel: 8, lightOpacity: 0, soundMaterial: 'wood', isRedstone: true,
+  },
+  [BlockId.RedstoneTorchOff]: {
+    id: BlockId.RedstoneTorchOff, itemId: 'redstone_torch_off', name: 'Redstone Torch (Off)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.1,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'redstone_torch', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'wood', isRedstone: true,
+  },
+  [BlockId.LeverOff]: {
+    id: BlockId.LeverOff, itemId: 'lever', name: 'Lever',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'lever', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'wood', isRedstone: true,
+  },
+  [BlockId.LeverOn]: {
+    id: BlockId.LeverOn, itemId: 'lever_on', name: 'Lever (On)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'lever', dropCount: 1,
+    lightLevel: 2, lightOpacity: 0, soundMaterial: 'wood', isRedstone: true,
+  },
+  [BlockId.StoneButtonOff]: {
+    id: BlockId.StoneButtonOff, itemId: 'stone_button', name: 'Stone Button',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'stone_button', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.StoneButtonOn]: {
+    id: BlockId.StoneButtonOn, itemId: 'stone_button_on', name: 'Stone Button (Pressed)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'stone_button', dropCount: 1,
+    lightLevel: 2, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.PressurePlateOff]: {
+    id: BlockId.PressurePlateOff, itemId: 'pressure_plate', name: 'Pressure Plate',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'pressure_plate', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.PressurePlateOn]: {
+    id: BlockId.PressurePlateOn, itemId: 'pressure_plate_on', name: 'Pressure Plate (Active)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'pressure_plate', dropCount: 1,
+    lightLevel: 2, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.RepeaterOff]: {
+    id: BlockId.RepeaterOff, itemId: 'repeater', name: 'Redstone Repeater',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'repeater', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.RepeaterOn]: {
+    id: BlockId.RepeaterOn, itemId: 'repeater_on', name: 'Redstone Repeater (On)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'repeater', dropCount: 1,
+    lightLevel: 6, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.ComparatorOff]: {
+    id: BlockId.ComparatorOff, itemId: 'comparator', name: 'Redstone Comparator',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'comparator', dropCount: 1,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.ComparatorOn]: {
+    id: BlockId.ComparatorOn, itemId: 'comparator_on', name: 'Redstone Comparator (On)',
+    solid: false, liquid: false, transparent: true, breakable: true, hardness: 0.4,
+    preferredTool: ToolCategory.None, minTier: ToolTier.Hand, dropItemId: 'comparator', dropCount: 1,
+    lightLevel: 6, lightOpacity: 0, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.Piston]: {
+    id: BlockId.Piston, itemId: 'piston', name: 'Piston',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'piston', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.PistonHead]: {
+    id: BlockId.PistonHead, itemId: 'piston_head', name: 'Piston Head',
+    solid: true, liquid: false, transparent: true, breakable: false, hardness: 99,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand,
+    lightLevel: 0, lightOpacity: 0, soundMaterial: 'wood', isRedstone: true,
+  },
+  [BlockId.StickyPiston]: {
+    id: BlockId.StickyPiston, itemId: 'sticky_piston', name: 'Sticky Piston',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 1.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'sticky_piston', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone', isRedstone: true,
+  },
+  [BlockId.Dispenser]: {
+    id: BlockId.Dispenser, itemId: 'dispenser', name: 'Dispenser',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'dispenser', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+    interactable: 'dispenser', isRedstone: true,
+  },
+  [BlockId.Dropper]: {
+    id: BlockId.Dropper, itemId: 'dropper', name: 'Dropper',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.5,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'dropper', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+    interactable: 'dropper', isRedstone: true,
+  },
+  [BlockId.Hopper]: {
+    id: BlockId.Hopper, itemId: 'hopper', name: 'Hopper',
+    solid: true, liquid: false, transparent: true, breakable: true, hardness: 2.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'hopper', dropCount: 1, lightLevel: 0, lightOpacity: 4, soundMaterial: 'stone',
+    interactable: 'hopper', isRedstone: true,
+  },
+  [BlockId.Observer]: {
+    id: BlockId.Observer, itemId: 'observer', name: 'Observer',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 2.6,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Wood, requiresCorrectTool: true,
+    dropItemId: 'observer', dropCount: 1, lightLevel: 0, lightOpacity: 15, soundMaterial: 'stone',
+    isRedstone: true,
+  },
+  [BlockId.RedstoneLampOff]: {
+    id: BlockId.RedstoneLampOff, itemId: 'redstone_lamp', name: 'Redstone Lamp',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'redstone_lamp', dropCount: 1,
+    lightLevel: 0, lightOpacity: 15, soundMaterial: 'glass', isRedstone: true,
+  },
+  [BlockId.RedstoneLampOn]: {
+    id: BlockId.RedstoneLampOn, itemId: 'redstone_lamp_on', name: 'Redstone Lamp (Lit)',
+    solid: true, liquid: false, transparent: false, breakable: true, hardness: 0.8,
+    preferredTool: ToolCategory.Pickaxe, minTier: ToolTier.Hand, dropItemId: 'redstone_lamp', dropCount: 1,
+    lightLevel: 15, lightOpacity: 15, soundMaterial: 'glass', isRedstone: true,
   },
 };
 

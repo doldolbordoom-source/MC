@@ -10,8 +10,22 @@ import {
   Lock,
   Download,
   Upload,
+  Settings,
+  Keyboard,
+  Award,
+  Globe,
+  X,
 } from 'lucide-react';
-import { DimensionId, GameMode, RoomInfo, WorldSaveData, WorldSaveMeta } from '../game/types';
+import {
+  Difficulty,
+  DimensionId,
+  GameMode,
+  LanguageCode,
+  PlayerSkinId,
+  RoomInfo,
+  WorldSaveData,
+  WorldSaveMeta,
+} from '../game/types';
 import {
   createNewWorldData,
   deleteWorld,
@@ -26,6 +40,8 @@ import { drawSkyAndParallax } from '../game/lighting';
 import { World, WORLD_HEIGHT } from '../game/worldGen';
 import { getBlockTexture } from '../game/textures';
 import { JoinedRoomPayload, networkClient } from '../game/network';
+import { PLAYER_SKIN_PALETTES } from '../game/engine';
+import { AppSettings, loadAppSettings, saveAppSettings, t } from '../game/i18n';
 
 interface TitleScreenProps {
   onStartWorld: (worldData: WorldSaveData) => void;
@@ -33,6 +49,16 @@ interface TitleScreenProps {
 }
 
 type LauncherTab = 'singleplayer' | 'multiplayer' | 'host';
+type InfoModal = 'none' | 'settings' | 'controls' | 'credits';
+
+const GAME_MODES: GameMode[] = ['survival', 'creative', 'adventure', 'spectator'];
+const DIFFICULTIES: Difficulty[] = ['peaceful', 'easy', 'normal', 'hard'];
+const SKIN_IDS: PlayerSkinId[] = ['steve', 'alex', 'knight', 'explorer', 'shadow', 'cherry'];
+const LANGUAGES: { code: LanguageCode; label: string }[] = [
+  { code: 'en', label: 'EN' },
+  { code: 'es', label: 'ES' },
+  { code: 'fr', label: 'FR' },
+];
 
 function getStoredPlayerName(): string {
   try {
@@ -62,12 +88,40 @@ function triggerJsonDownload(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
+function SkinAvatarPreview({ skinId }: { skinId: PlayerSkinId }) {
+  const pal = PLAYER_SKIN_PALETTES[skinId] ?? PLAYER_SKIN_PALETTES.steve;
+  return (
+    <svg width="24" height="32" viewBox="0 0 12 16" className="pixelated shrink-0">
+      <rect x="2" y="0" width="8" height="2" fill={pal.hair} />
+      <rect x="2" y="2" width="8" height="4" fill={pal.skin} />
+      <rect x="3" y="3" width="2" height="1" fill="#ffffff" />
+      <rect x="7" y="3" width="2" height="1" fill="#ffffff" />
+      <rect x="4" y="3" width="1" height="1" fill={pal.eyes} />
+      <rect x="8" y="3" width="1" height="1" fill={pal.eyes} />
+      <rect x="2" y="6" width="8" height="5" fill={pal.shirt} />
+      <rect x="0" y="6" width="2" height="5" fill={pal.skin} />
+      <rect x="10" y="6" width="2" height="5" fill={pal.skin} />
+      <rect x="2" y="11" width="4" height="5" fill={pal.pants} />
+      <rect x="6" y="11" width="4" height="5" fill={pal.pants} />
+    </svg>
+  );
+}
+
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartWorld,
   onJoinMultiplayer,
 }) => {
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
+  const [infoModal, setInfoModal] = useState<InfoModal>('none');
+
+  const updateSettings = (patch: Partial<AppSettings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    saveAppSettings(next);
+  };
 
   const [tab, setTab] = useState<LauncherTab>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -80,6 +134,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [worldName, setWorldName] = useState('Overworld');
   const [seedInput, setSeedInput] = useState('');
   const [gameMode, setGameMode] = useState<GameMode>('survival');
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => loadAppSettings().defaultDifficulty);
   const [creating, setCreating] = useState(false);
   const [spFeedback, setSpFeedback] = useState<string | null>(null);
 
@@ -101,9 +156,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [hostMaxPlayers, setHostMaxPlayers] = useState(8);
   const [hostSeed, setHostSeed] = useState('');
   const [hostMode, setHostMode] = useState<GameMode>('survival');
+  const [hostDifficulty, setHostDifficulty] = useState<Difficulty>(() => loadAppSettings().defaultDifficulty);
   const [hostSourceWorldId, setHostSourceWorldId] = useState<string>('new');
   const [hostError, setHostError] = useState<string | null>(null);
   const [hostBusy, setHostBusy] = useState(false);
+
+  const lang = settings.language;
 
   const refreshWorlds = async () => {
     setLoading(true);
@@ -205,14 +263,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     e.preventDefault();
     if (creating) return;
     setCreating(true);
-    const data = createNewWorldData(worldName, seedInput, gameMode);
+    const data = createNewWorldData(worldName, seedInput, gameMode, difficulty, settings.skinId);
     await saveWorld(data);
     onStartWorld(data);
   };
 
   const handlePlaySaved = async (id: string) => {
     const data = await loadWorld(id);
-    if (data) onStartWorld(data);
+    if (data) {
+      data.player.skinId = settings.skinId;
+      onStartWorld(data);
+    }
   };
 
   const handleExportSaved = async (id: string) => {
@@ -269,7 +330,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const localShell = createNewWorldData(
       res.joined.roomInfo.name,
       String(res.joined.roomInfo.seed),
-      res.joined.roomInfo.gameMode
+      res.joined.roomInfo.gameMode,
+      res.joined.difficulty ?? 'normal',
+      settings.skinId
     );
     onJoinMultiplayer(localShell, res.joined);
   };
@@ -285,6 +348,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     let worldBackup: WorldSaveData | undefined;
     let effectiveSeed = hostSeed.trim() ? hashSeedString(hostSeed) : undefined;
     let effectiveMode = hostMode;
+    let effectiveDiff = hostDifficulty;
 
     if (hostSourceWorldId !== 'new') {
       const saved = await loadWorld(hostSourceWorldId);
@@ -292,6 +356,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         worldBackup = saved;
         effectiveSeed = saved.seed;
         effectiveMode = saved.gameMode;
+        effectiveDiff = saved.difficulty ?? hostDifficulty;
       }
     }
 
@@ -302,6 +367,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       maxPlayers: Math.max(2, Math.min(32, hostMaxPlayers)),
       seed: effectiveSeed,
       gameMode: effectiveMode,
+      difficulty: effectiveDiff,
       worldBackup,
     });
     setHostBusy(false);
@@ -314,7 +380,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const localShell = createNewWorldData(
       res.joined.roomInfo.name,
       String(res.joined.roomInfo.seed),
-      res.joined.roomInfo.gameMode
+      res.joined.roomInfo.gameMode,
+      res.joined.difficulty ?? effectiveDiff,
+      settings.skinId
     );
     onJoinMultiplayer(localShell, res.joined);
   };
@@ -323,9 +391,72 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     <div className="relative w-full h-full overflow-hidden flex flex-col justify-between">
       <canvas ref={bgCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-5 md:px-10 md:py-8 flex flex-col items-center justify-center">
+      {/* Top Utility Strip: Skin + Language + Settings/Controls/Credits */}
+      <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3 flex-wrap">
+        <div className="flex items-center gap-2 bg-stone-950/80 border border-stone-700 px-2.5 py-1.5">
+          <SkinAvatarPreview skinId={settings.skinId} />
+          <div className="flex flex-col">
+            <span className="text-[10px] text-stone-400 leading-none">{t('skin', lang)}</span>
+            <select
+              value={settings.skinId}
+              onChange={(e) => updateSettings({ skinId: e.target.value as PlayerSkinId })}
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+            >
+              {SKIN_IDS.map((id) => (
+                <option key={id} value={id} className="bg-stone-900 text-white">
+                  {PLAYER_SKIN_PALETTES[id].name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center bg-stone-950/80 border border-stone-700 p-0.5">
+            <Globe className="w-3.5 h-3.5 text-stone-400 mx-1.5" />
+            {LANGUAGES.map((l) => (
+              <button
+                key={l.code}
+                type="button"
+                onClick={() => updateSettings({ language: l.code })}
+                className={`px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                  lang === l.code ? 'bg-lime-700 text-white' : 'text-stone-300 hover:text-white'
+                }`}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setInfoModal('settings')}
+            className="px-2.5 py-1.5 bg-stone-950/80 hover:bg-stone-800 border border-stone-700 text-xs text-stone-200 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            {t('settings', lang)}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfoModal('controls')}
+            className="px-2.5 py-1.5 bg-stone-950/80 hover:bg-stone-800 border border-stone-700 text-xs text-stone-200 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            {t('controls', lang)}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfoModal('credits')}
+            className="px-2.5 py-1.5 bg-stone-950/80 hover:bg-stone-800 border border-stone-700 text-xs text-stone-200 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Award className="w-3.5 h-3.5" />
+            {t('credits', lang)}
+          </button>
+        </div>
+      </div>
+
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-4 md:px-10 md:py-6 flex flex-col items-center justify-center">
         {/* Title Lockup */}
-        <div className="flex flex-col items-center mb-5 text-center">
+        <div className="flex flex-col items-center mb-4 text-center">
           <div className="flex items-center gap-3 mb-2">
             <svg width="44" height="44" viewBox="0 0 16 16" className="pixelated drop-shadow-lg">
               <rect x="0" y="0" width="16" height="5" fill="#5da132" />
@@ -344,7 +475,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </h1>
           </div>
           <p className="text-sm text-stone-200/90 max-w-xl">
-            Infinite chunked Overworld, Nether &amp; The End dimensions, Ender Dragon boss fight, and real-time online multiplayer.
+            Infinite chunked Overworld, Nether &amp; The End dimensions, Ender Dragon &amp; Wither bosses, Redstone, Potions, Enchanting, and online multiplayer.
           </p>
         </div>
 
@@ -360,7 +491,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             }`}
           >
             <Compass className="w-4 h-4" />
-            Singleplayer
+            {t('singleplayer', lang)}
           </button>
           <button
             type="button"
@@ -372,7 +503,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             }`}
           >
             <Users className="w-4 h-4" />
-            Multiplayer
+            {t('multiplayer', lang)}
           </button>
           <button
             type="button"
@@ -384,7 +515,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             }`}
           >
             <Server className="w-4 h-4" />
-            Host Server
+            {t('hostServer', lang)}
           </button>
         </div>
 
@@ -401,7 +532,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   Create New World
                 </h2>
 
-                <div className="space-y-3.5">
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-stone-300 mb-1">
                       World Name
@@ -432,31 +563,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
                   <div>
                     <span className="block text-xs font-medium text-stone-300 mb-1">
-                      Game Mode
+                      {t('gameMode', lang)}
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setGameMode('survival')}
-                        className={`py-2 px-3 text-sm font-medium border cursor-pointer ${
-                          gameMode === 'survival'
-                            ? 'bg-lime-700 border-lime-500 text-white'
-                            : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
-                        }`}
-                      >
-                        Survival
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGameMode('creative')}
-                        className={`py-2 px-3 text-sm font-medium border cursor-pointer ${
-                          gameMode === 'creative'
-                            ? 'bg-amber-700 border-amber-500 text-white'
-                            : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
-                        }`}
-                      >
-                        Creative
-                      </button>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {GAME_MODES.map((gm) => (
+                        <button
+                          key={gm}
+                          type="button"
+                          onClick={() => setGameMode(gm)}
+                          className={`py-2 px-2 text-xs font-medium border cursor-pointer capitalize ${
+                            gameMode === gm
+                              ? 'bg-lime-700 border-lime-500 text-white'
+                              : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
+                          }`}
+                        >
+                          {t(gm, lang)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-stone-300 mb-1">
+                      {t('difficulty', lang)}
+                    </span>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {DIFFICULTIES.map((df) => (
+                        <button
+                          key={df}
+                          type="button"
+                          onClick={() => setDifficulty(df)}
+                          className={`py-1.5 px-2 text-xs font-medium border cursor-pointer capitalize ${
+                            difficulty === df
+                              ? 'bg-amber-700 border-amber-500 text-white'
+                              : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
+                          }`}
+                        >
+                          {t(df, lang)}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -523,8 +668,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     >
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-white truncate">{w.name}</div>
-                        <div className="text-xs text-stone-400 flex items-center gap-1.5 mt-0.5 font-mono-num">
+                        <div className="text-xs text-stone-400 flex items-center gap-1.5 mt-0.5 font-mono-num flex-wrap">
                           <span className="capitalize">{w.gameMode}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="capitalize">{w.difficulty ?? 'normal'}</span>
                           <span aria-hidden="true">·</span>
                           <span>Day {w.dayCount}</span>
                           <span aria-hidden="true">·</span>
@@ -538,7 +685,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           className="px-3 py-2 mc-btn mc-btn-primary text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
-                          Play
+                          {t('play', lang)}
                         </button>
                         <button
                           type="button"
@@ -689,7 +836,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           <span aria-hidden="true">·</span>
                           <span className="capitalize">{r.gameMode}</span>
                           <span aria-hidden="true">·</span>
-                          <span>Day {r.dayCount}</span>
+                          <span className="capitalize">{r.difficulty ?? 'normal'}</span>
                         </div>
                       </div>
                       <button
@@ -810,33 +957,49 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             {hostSourceWorldId === 'new' && (
-              <div className="mt-4">
-                <span className="block text-xs font-medium text-stone-300 mb-1">
-                  Server Game Mode
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setHostMode('survival')}
-                    className={`py-2 px-3 text-sm font-medium border cursor-pointer ${
-                      hostMode === 'survival'
-                        ? 'bg-lime-700 border-lime-500 text-white'
-                        : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    Survival
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHostMode('creative')}
-                    className={`py-2 px-3 text-sm font-medium border cursor-pointer ${
-                      hostMode === 'creative'
-                        ? 'bg-amber-700 border-amber-500 text-white'
-                        : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    Creative
-                  </button>
+              <div className="mt-4 space-y-3">
+                <div>
+                  <span className="block text-xs font-medium text-stone-300 mb-1">
+                    Server Game Mode
+                  </span>
+                  <div className="grid grid-cols-4 gap-2">
+                    {GAME_MODES.map((gm) => (
+                      <button
+                        key={gm}
+                        type="button"
+                        onClick={() => setHostMode(gm)}
+                        className={`py-2 px-2 text-xs font-medium border cursor-pointer capitalize ${
+                          hostMode === gm
+                            ? 'bg-lime-700 border-lime-500 text-white'
+                            : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
+                        }`}
+                      >
+                        {t(gm, lang)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-stone-300 mb-1">
+                    Server Difficulty
+                  </span>
+                  <div className="grid grid-cols-4 gap-2">
+                    {DIFFICULTIES.map((df) => (
+                      <button
+                        key={df}
+                        type="button"
+                        onClick={() => setHostDifficulty(df)}
+                        className={`py-1.5 px-2 text-xs font-medium border cursor-pointer capitalize ${
+                          hostDifficulty === df
+                            ? 'bg-amber-700 border-amber-500 text-white'
+                            : 'bg-stone-950 border-stone-700 text-stone-300 hover:text-white'
+                        }`}
+                      >
+                        {t(df, lang)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -859,9 +1022,146 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         )}
       </div>
 
+      {/* Info Modals: Settings / Controls / Credits */}
+      {infoModal !== 'none' && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setInfoModal('none');
+          }}
+        >
+          <div className="mc-panel w-full max-w-md p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-stone-500/40 pb-2">
+              <h2 className="font-pixel text-lg text-stone-900">
+                {infoModal === 'settings'
+                  ? t('settings', lang)
+                  : infoModal === 'controls'
+                    ? t('controls', lang)
+                    : t('credits', lang)}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setInfoModal('none')}
+                className="w-7 h-7 bg-stone-700 hover:bg-red-700 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {infoModal === 'settings' && (
+              <div className="space-y-3 text-xs text-stone-900">
+                <div>
+                  <div className="font-bold mb-1">{t('language', lang)}</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {LANGUAGES.map((l) => (
+                      <button
+                        key={l.code}
+                        type="button"
+                        onClick={() => updateSettings({ language: l.code })}
+                        className={`py-1.5 font-semibold border cursor-pointer ${
+                          settings.language === l.code
+                            ? 'bg-lime-700 border-lime-950 text-white'
+                            : 'bg-stone-300 border-stone-500 text-stone-900'
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-bold mb-1">Default {t('difficulty', lang)}</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {DIFFICULTIES.map((df) => (
+                      <button
+                        key={df}
+                        type="button"
+                        onClick={() => {
+                          updateSettings({ defaultDifficulty: df });
+                          setDifficulty(df);
+                          setHostDifficulty(df);
+                        }}
+                        className={`py-1.5 font-semibold border capitalize cursor-pointer ${
+                          settings.defaultDifficulty === df
+                            ? 'bg-amber-700 border-amber-950 text-white'
+                            : 'bg-stone-300 border-stone-500 text-stone-900'
+                        }`}
+                      >
+                        {t(df, lang)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-bold mb-1">{t('skin', lang)}</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {SKIN_IDS.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => updateSettings({ skinId: id })}
+                        className={`p-1.5 border flex items-center gap-2 cursor-pointer ${
+                          settings.skinId === id
+                            ? 'bg-sky-700 border-sky-950 text-white'
+                            : 'bg-stone-300 border-stone-500 text-stone-900'
+                        }`}
+                      >
+                        <SkinAvatarPreview skinId={id} />
+                        <span className="font-semibold truncate">{PLAYER_SKIN_PALETTES[id].name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const def: AppSettings = { language: 'en', skinId: 'steve', defaultDifficulty: 'normal' };
+                    setSettings(def);
+                    saveAppSettings(def);
+                    setDifficulty('normal');
+                    setHostDifficulty('normal');
+                  }}
+                  className="w-full py-2 mc-btn text-xs font-semibold cursor-pointer"
+                >
+                  {t('exit', lang)}
+                </button>
+              </div>
+            )}
+
+            {infoModal === 'controls' && (
+              <div className="text-xs text-stone-900 space-y-1.5 leading-relaxed">
+                <div><strong>A / D</strong> or Arrows: Move Left / Right</div>
+                <div><strong>Space / W</strong>: Jump (Double-tap in Creative to Fly)</div>
+                <div><strong>Ctrl</strong>: Sprint · <strong>Shift</strong>: Sneak (ledge safety)</div>
+                <div><strong>Left-Click</strong>: Break Blocks / Melee Attack (Crit while falling)</div>
+                <div><strong>Right-Click</strong>: Place / Interact / Shoot Bow / Drink Potion / Till Soil / Strip Log</div>
+                <div><strong>F</strong>: Swap Mainhand &amp; Offhand (Shield blocks, Torch lights caves)</div>
+                <div><strong>V</strong>: Toggle Flight (Creative &amp; Spectator)</div>
+                <div><strong>E</strong>: Inventory · <strong>T</strong>: Chat · <strong>1–9 / Wheel</strong>: Hotbar · <strong>Esc</strong>: Pause</div>
+              </div>
+            )}
+
+            {infoModal === 'credits' && (
+              <div className="text-xs text-stone-900 space-y-2 leading-relaxed">
+                <div className="font-bold text-sm">Craftlands 2D — Sandbox Survival Engine</div>
+                <p>
+                  Built with HTML5 Canvas, TypeScript, React, Tailwind CSS, IndexedDB local saves, and an authoritative Node.js + Socket.IO multiplayer server.
+                </p>
+                <p className="text-stone-700">
+                  Features 14 Overworld biomes, Nether &amp; End dimensions, Ender Dragon &amp; Wither bosses, Redstone circuits, Enchanting, Brewing, Farming, Fishing, and Villager Trading.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Control Hint Line */}
       <div className="relative z-10 py-3 px-4 text-center text-xs text-stone-300/90 bg-stone-950/75 border-t border-stone-800/80">
-        A / D Move · Space Jump · Left-Click Mine / Attack · Right-Click Place / Ignite / Portal · E Inventory · T Chat · 1–9 Hotbar · Esc Pause
+        A/D Move · Space Jump · Shift Sneak · Ctrl Sprint · F Offhand · V Fly · Left-Click Mine/Crit · Right-Click Place/Use · E Inv · T Chat · Esc Pause
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
-import { BiomeType, BlockId, ChestState, DimensionId, EndCrystalEntity, FurnaceState } from './types';
+import { BiomeType, BlockId, BrewingState, ChestState, DimensionId, EndCrystalEntity, FurnaceState, MobType } from './types';
 import { fbm1D, fbm2D, hash1D, hash2D, stretchNoise } from './noise';
+import { applyNetherStructures, applyOverworldStructures, getStructureEntityHintsInChunk, StructureContext, StructureEntityHint } from './structures';
 
 export const CHUNK_SIZE = 16;
 export const WORLD_HEIGHT = 192; // 12 vertical 16x16 chunks (cy = 0..11)
@@ -11,7 +12,7 @@ export const END_ISLAND_Y = 96;
 export const STRONGHOLD_X_CENTERS = [-220, 220, -680, 680, -1140, 1140];
 export const END_PILLAR_XS = [-46, -28, -14, 14, 28, 46];
 
-export type TreeKind = 'oak' | 'birch' | 'spruce' | 'jungle' | 'acacia' | 'dark_oak';
+export type TreeKind = 'oak' | 'birch' | 'spruce' | 'jungle' | 'acacia' | 'dark_oak' | 'cherry';
 
 export interface RelativeBlock {
   dx: number;
@@ -33,6 +34,8 @@ export function getTreeKindForSapling(sapling: BlockId): TreeKind | null {
       return 'acacia';
     case BlockId.DarkOakSapling:
       return 'dark_oak';
+    case BlockId.CherrySapling:
+      return 'cherry';
     default:
       return null;
   }
@@ -52,6 +55,8 @@ export function getSaplingForLeaves(leaves: BlockId): BlockId | null {
       return BlockId.AcaciaSapling;
     case BlockId.DarkOakLeaves:
       return BlockId.DarkOakSapling;
+    case BlockId.CherryLeaves:
+      return BlockId.CherrySapling;
     default:
       return null;
   }
@@ -150,6 +155,19 @@ export function buildTreePattern(kind: TreeKind, seedVal: number): RelativeBlock
         blocks.push({ dx, dy: top + dy, id: BlockId.DarkOakLeaves });
       }
     }
+  } else if (kind === 'cherry') {
+    const h = 5 + (Math.floor(r * 13) % 2);
+    const lean = r > 0.5 ? 1 : -1;
+    for (let y = 0; y < h - 1; y++) blocks.push({ dx: 0, dy: -y, id: BlockId.CherryWood });
+    blocks.push({ dx: lean, dy: -(h - 1), id: BlockId.CherryWood });
+    const cx = lean;
+    const cy = -(h - 1);
+    for (let dx = -3; dx <= 3; dx++) {
+      blocks.push({ dx: cx + dx, dy: cy - 1, id: BlockId.CherryLeaves });
+      if (Math.abs(dx) <= 2) blocks.push({ dx: cx + dx, dy: cy - 2, id: BlockId.CherryLeaves });
+    }
+    blocks.push({ dx: cx - 2, dy: cy, id: BlockId.CherryLeaves });
+    blocks.push({ dx: cx + 2, dy: cy, id: BlockId.CherryLeaves });
   }
 
   return blocks;
@@ -161,20 +179,44 @@ export class World {
   public modifiedChunks: Record<string, Record<string, number>> = {};
   public furnaces: Record<string, FurnaceState> = {};
   public chests: Record<string, ChestState> = {};
+  public brewingStands: Record<string, BrewingState> = {};
   public saplings: Record<string, number> = {};
+  public crops: Record<string, number> = {};
+  public spawners: Record<string, MobType> = {};
 
   constructor(
     seed: number,
     modifiedChunks: Record<string, Record<string, number>> = {},
     furnaces: Record<string, FurnaceState> = {},
     chests: Record<string, ChestState> = {},
-    saplings: Record<string, number> = {}
+    saplings: Record<string, number> = {},
+    brewingStands: Record<string, BrewingState> = {},
+    crops: Record<string, number> = {},
+    spawners: Record<string, MobType> = {}
   ) {
     this.seed = seed;
     this.modifiedChunks = modifiedChunks;
     this.furnaces = furnaces;
     this.chests = chests;
     this.saplings = saplings;
+    this.brewingStands = brewingStands;
+    this.crops = crops;
+    this.spawners = spawners;
+  }
+
+  private getStructureContext(): StructureContext {
+    return {
+      seed: this.seed,
+      chests: this.chests,
+      crops: this.crops,
+      spawners: this.spawners,
+      getBiomeAt: (wx, dim) => this.getBiomeAt(wx, dim),
+      getSurfaceHeight: (wx, dim) => this.getSurfaceHeight(wx, dim),
+    };
+  }
+
+  public getStructureEntitiesInChunk(cx: number, dim: DimensionId): StructureEntityHint[] {
+    return getStructureEntityHintsInChunk(cx, dim, this.getStructureContext());
   }
 
   public static chunkKey(dim: DimensionId, cx: number, cy: number): string {
@@ -233,15 +275,22 @@ export class World {
     const temp = stretchNoise(fbm1D(wx * 0.0045 + 100, this.seed + 11, 3), 2.3);
     const moisture = stretchNoise(fbm1D(wx * 0.0045 + 500, this.seed + 29, 3), 2.3);
     const continental = stretchNoise(fbm1D(wx * 0.0036 - 300, this.seed + 47, 3), 2.4);
+    const weirdness = stretchNoise(fbm1D(wx * 0.0052 - 777, this.seed + 97, 2), 2.2);
 
-    if (continental < 0.26) return BiomeType.Ocean;
-    if (continental > 0.74) return BiomeType.Mountains;
-    if (temp < 0.30) return BiomeType.Snow;
+    if (continental < 0.25) {
+      return weirdness > 0.80 ? BiomeType.MushroomFields : BiomeType.Ocean;
+    }
+    if (continental > 0.76) return BiomeType.Mountains;
+    if (temp < 0.24) return BiomeType.Snow;
+    if (temp < 0.37) return BiomeType.Taiga;
     if (temp > 0.74 && moisture < 0.36) return BiomeType.Desert;
-    if (temp > 0.64 && moisture < 0.52) return BiomeType.Savanna;
-    if (temp > 0.60 && moisture >= 0.56) return BiomeType.Jungle;
-    if (moisture > 0.68) return BiomeType.DarkForest;
-    if (moisture > 0.46) return BiomeType.Forest;
+    if (temp > 0.63 && moisture < 0.50) return BiomeType.Savanna;
+    if (temp > 0.58 && moisture >= 0.60) return BiomeType.Jungle;
+    if (temp >= 0.40 && temp <= 0.58 && weirdness > 0.72) return BiomeType.CherryGrove;
+    if (moisture > 0.72 && temp >= 0.40) return BiomeType.Swamp;
+    if (moisture > 0.64) return BiomeType.DarkForest;
+    if (moisture > 0.51) return BiomeType.BirchForest;
+    if (moisture > 0.38) return BiomeType.Forest;
     return BiomeType.Plains;
   }
 
@@ -270,17 +319,23 @@ export class World {
     let targetH = SEA_LEVEL - 5;
     if (biome === BiomeType.Ocean) {
       targetH = SEA_LEVEL + 14 + Math.round((baseNoise - 0.3) * 20);
+    } else if (biome === BiomeType.MushroomFields) {
+      targetH = SEA_LEVEL - 4 + Math.round((baseNoise - 0.5) * 8);
+    } else if (biome === BiomeType.Swamp) {
+      targetH = SEA_LEVEL - 1 + Math.round((baseNoise - 0.45) * 6);
     } else if (biome === BiomeType.Mountains) {
       targetH = SEA_LEVEL - 22 - Math.round(baseNoise * 32 + detailNoise * 10);
+    } else if (biome === BiomeType.CherryGrove) {
+      targetH = SEA_LEVEL - 10 + Math.round((baseNoise - 0.5) * 16);
     } else if (biome === BiomeType.Desert) {
       targetH = SEA_LEVEL - 5 + Math.round((baseNoise - 0.5) * 14);
     } else if (biome === BiomeType.Savanna) {
       targetH = SEA_LEVEL - 7 + Math.round((baseNoise - 0.5) * 16);
-    } else if (biome === BiomeType.Snow) {
-      targetH = SEA_LEVEL - 9 + Math.round((baseNoise - 0.5) * 20);
+    } else if (biome === BiomeType.Snow || biome === BiomeType.Taiga) {
+      targetH = SEA_LEVEL - 9 + Math.round((baseNoise - 0.5) * 18);
     } else if (biome === BiomeType.Jungle) {
       targetH = SEA_LEVEL - 8 + Math.round((baseNoise - 0.5) * 16);
-    } else if (biome === BiomeType.DarkForest) {
+    } else if (biome === BiomeType.DarkForest || biome === BiomeType.BirchForest) {
       targetH = SEA_LEVEL - 8 + Math.round((baseNoise - 0.5) * 14);
     } else if (biome === BiomeType.Forest) {
       targetH = SEA_LEVEL - 8 + Math.round((baseNoise - 0.5) * 15 + (detailNoise - 0.5) * 4);
@@ -440,9 +495,11 @@ export class World {
 
         if (wy === surfaceY) {
           if (wy > SEA_LEVEL) {
-            block = biome === BiomeType.Ocean && hash2D(wx, wy, this.seed + 9) > 0.55 ? BlockId.Clay : BlockId.Sand;
+            block = (biome === BiomeType.Ocean || biome === BiomeType.Swamp) && hash2D(wx, wy, this.seed + 9) > 0.52 ? BlockId.Clay : BlockId.Sand;
           } else if (biome === BiomeType.Desert) {
-            block = BlockId.Sand;
+            block = hash1D(wx >> 3, this.seed + 23) > 0.78 ? BlockId.RedSand : BlockId.Sand;
+          } else if (biome === BiomeType.MushroomFields) {
+            block = BlockId.Mycelium;
           } else if (biome === BiomeType.Snow) {
             block = BlockId.SnowGrass;
           } else if (biome === BiomeType.Mountains && wy < SEA_LEVEL - 24) {
@@ -453,7 +510,8 @@ export class World {
           }
         } else if (wy <= surfaceY + dirtDepth) {
           if (biome === BiomeType.Desert) {
-            block = wy <= surfaceY + 3 ? BlockId.Sand : BlockId.Sandstone;
+            const isRed = hash1D(wx >> 3, this.seed + 23) > 0.78;
+            block = wy <= surfaceY + 3 ? (isRed ? BlockId.RedSand : BlockId.Sand) : (isRed ? BlockId.RedSandstone : BlockId.Sandstone);
           } else if (biome === BiomeType.Ocean && wy > SEA_LEVEL) {
             block = BlockId.Sand;
           } else {
@@ -504,13 +562,12 @@ export class World {
       }
     }
 
-    // Surface Trees (All 6 Minecraft Tree Types!) & Surface Flora
+    // Surface Trees (All 7 Minecraft Tree Types!) & Surface Flora
     for (let wx = wxStart - 3; wx < wxStart + CHUNK_SIZE + 3; wx++) {
       const biome = this.getBiomeAt(wx, DimensionId.Overworld);
       const surfaceY = this.getSurfaceHeight(wx, DimensionId.Overworld);
-      if (surfaceY > SEA_LEVEL) continue;
+      if (surfaceY > SEA_LEVEL + 2) continue;
       if (biome === BiomeType.Mountains && surfaceY < SEA_LEVEL - 26) continue;
-      // Skip tree/flora if surface is carved by a cave mouth
       if (this.isOverworldCave(wx, surfaceY, surfaceY)) continue;
 
       const r = hash1D(wx, this.seed + 909);
@@ -519,15 +576,21 @@ export class World {
       if (surfaceY <= SEA_LEVEL - 1) {
         if (biome === BiomeType.Forest && r > 0.77) {
           treeKind = r > 0.89 ? 'birch' : 'oak';
+        } else if (biome === BiomeType.BirchForest && r > 0.76) {
+          treeKind = 'birch';
         } else if (biome === BiomeType.DarkForest && r > 0.76) {
           treeKind = r > 0.82 ? 'dark_oak' : 'oak';
+        } else if (biome === BiomeType.CherryGrove && r > 0.79) {
+          treeKind = 'cherry';
+        } else if (biome === BiomeType.Swamp && r > 0.83) {
+          treeKind = 'oak';
         } else if (biome === BiomeType.Plains && r > 0.91) {
           treeKind = r > 0.96 ? 'birch' : 'oak';
         } else if (biome === BiomeType.Savanna && r > 0.88) {
           treeKind = 'acacia';
         } else if (biome === BiomeType.Jungle && r > 0.74) {
           treeKind = 'jungle';
-        } else if ((biome === BiomeType.Snow || biome === BiomeType.Mountains) && r > 0.84) {
+        } else if ((biome === BiomeType.Snow || biome === BiomeType.Taiga || biome === BiomeType.Mountains) && r > 0.81) {
           treeKind = 'spruce';
         }
       }
@@ -539,13 +602,28 @@ export class World {
           const py = surfaceY - 1 + pb.dy;
           if (px < wxStart || px >= wxStart + CHUNK_SIZE || py < wyStart || py >= wyStart + CHUNK_SIZE) continue;
           const idx = (py - wyStart) * CHUNK_SIZE + (px - wxStart);
-          if (chunk[idx] === BlockId.Air || pb.id === BlockId.OakWood || pb.id === BlockId.BirchWood || pb.id === BlockId.SpruceWood || pb.id === BlockId.JungleWood || pb.id === BlockId.AcaciaWood || pb.id === BlockId.DarkOakWood) {
+          const isWood =
+            pb.id === BlockId.OakWood ||
+            pb.id === BlockId.BirchWood ||
+            pb.id === BlockId.SpruceWood ||
+            pb.id === BlockId.JungleWood ||
+            pb.id === BlockId.AcaciaWood ||
+            pb.id === BlockId.DarkOakWood ||
+            pb.id === BlockId.CherryWood;
+          if (chunk[idx] === BlockId.Air || isWood) {
             chunk[idx] = pb.id;
           }
         }
       } else if (wx >= wxStart && wx < wxStart + CHUNK_SIZE) {
         const lx = wx - wxStart;
-        // Sugar Cane right along water banks!
+        // Lily pads on Swamp water
+        if (biome === BiomeType.Swamp && surfaceY > SEA_LEVEL && r > 0.65) {
+          const ly = SEA_LEVEL - 1 - wyStart;
+          if (ly >= 0 && ly < CHUNK_SIZE && chunk[ly * CHUNK_SIZE + lx] === BlockId.Air) {
+            chunk[ly * CHUNK_SIZE + lx] = BlockId.LilyPad;
+          }
+        }
+        // Sugar Cane right along water banks
         const adjWaterLeft = this.getSurfaceHeight(wx - 1, DimensionId.Overworld) > SEA_LEVEL;
         const adjWaterRight = this.getSurfaceHeight(wx + 1, DimensionId.Overworld) > SEA_LEVEL;
         if ((adjWaterLeft || adjWaterRight) && surfaceY <= SEA_LEVEL && surfaceY >= SEA_LEVEL - 2 && r > 0.3) {
@@ -556,21 +634,47 @@ export class World {
               chunk[(wy - wyStart) * CHUNK_SIZE + lx] = BlockId.SugarCane;
             }
           }
-        } else if (biome === BiomeType.Desert && r > 0.87) {
-          const ch = 2 + Math.floor(hash1D(wx + 19, this.seed) * 2);
-          for (let ty = 1; ty <= ch; ty++) {
-            const wy = surfaceY - ty;
+        } else if (biome === BiomeType.Desert && surfaceY <= SEA_LEVEL) {
+          if (r > 0.88) {
+            const ch = 2 + Math.floor(hash1D(wx + 19, this.seed) * 2);
+            for (let ty = 1; ty <= ch; ty++) {
+              const wy = surfaceY - ty;
+              if (wy >= wyStart && wy < wyStart + CHUNK_SIZE) {
+                chunk[(wy - wyStart) * CHUNK_SIZE + lx] = BlockId.Cactus;
+              }
+            }
+          } else if (r < 0.08) {
+            const wy = surfaceY - 1;
             if (wy >= wyStart && wy < wyStart + CHUNK_SIZE) {
-              chunk[(wy - wyStart) * CHUNK_SIZE + lx] = BlockId.Cactus;
+              chunk[(wy - wyStart) * CHUNK_SIZE + lx] = BlockId.DeadBush;
             }
           }
-        } else if (biome !== BiomeType.Desert && biome !== BiomeType.Snow) {
+        } else if (biome === BiomeType.Jungle && surfaceY <= SEA_LEVEL && r > 0.78) {
+          const bh = 3 + Math.floor(hash1D(wx + 23, this.seed) * 4);
+          for (let ty = 1; ty <= bh; ty++) {
+            const wy = surfaceY - ty;
+            if (wy >= wyStart && wy < wyStart + CHUNK_SIZE) {
+              chunk[(wy - wyStart) * CHUNK_SIZE + lx] = BlockId.Bamboo;
+            }
+          }
+        } else if (biome === BiomeType.MushroomFields && surfaceY <= SEA_LEVEL) {
+          const wy = surfaceY - 1;
+          if (wy >= wyStart && wy < wyStart + CHUNK_SIZE && r < 0.25) {
+            chunk[(wy - wyStart) * CHUNK_SIZE + lx] = r < 0.12 ? BlockId.RedMushroom : BlockId.BrownMushroom;
+          }
+        } else if (biome !== BiomeType.Desert && biome !== BiomeType.Snow && surfaceY <= SEA_LEVEL) {
           const wy = surfaceY - 1;
           if (wy >= wyStart && wy < wyStart + CHUNK_SIZE) {
             const idx = (wy - wyStart) * CHUNK_SIZE + lx;
             if (chunk[idx] === BlockId.Air) {
-              if (biome === BiomeType.DarkForest && r < 0.08) {
+              if ((biome === BiomeType.DarkForest || biome === BiomeType.Swamp) && r < 0.08) {
                 chunk[idx] = r < 0.04 ? BlockId.RedMushroom : BlockId.BrownMushroom;
+              } else if ((biome === BiomeType.Taiga || biome === BiomeType.Jungle) && r < 0.16) {
+                chunk[idx] = BlockId.Fern;
+              } else if ((biome === BiomeType.Plains || biome === BiomeType.Savanna) && r > 0.87 && r < 0.895) {
+                chunk[idx] = BlockId.Pumpkin;
+              } else if (biome === BiomeType.Jungle && r > 0.71 && r < 0.735) {
+                chunk[idx] = BlockId.MelonBlock;
               } else if (r < 0.17) chunk[idx] = BlockId.TallGrass;
               else if (r < 0.21) chunk[idx] = BlockId.FlowerRed;
               else if (r < 0.25) chunk[idx] = BlockId.FlowerYellow;
@@ -639,6 +743,11 @@ export class World {
           if (wy === 141 && (lx === 5 || lx === 10)) {
             chunk[idx] = BlockId.Torch;
           }
+          if (wy === 143 && lx === 6) {
+            chunk[idx] = BlockId.Spawner;
+            this.spawners[`${DimensionId.Overworld}:${wx},${wy}`] =
+              hash1D(cx, this.seed + 409) > 0.5 ? MobType.Skeleton : MobType.Zombie;
+          }
           if (wy === 143 && lx === 8) {
             chunk[idx] = BlockId.Chest;
             const cKey = `${DimensionId.Overworld}:${wx},${wy}`;
@@ -657,6 +766,9 @@ export class World {
         }
       }
     }
+
+    // Apply Overworld Villages, Temples, Ocean Monuments, Shipwrecks, Mansions, Outposts & Ancient Cities
+    applyOverworldStructures(chunk, cx, cy, this.getStructureContext());
 
     // Strongholds & End Portal Room (generated last so caves never carve into End Portal Room)
     for (const shX of STRONGHOLD_X_CENTERS) {
@@ -855,6 +967,9 @@ export class World {
         }
       }
     }
+
+    // Nether Bastion Remnants
+    applyNetherStructures(chunk, cx, cy, this.getStructureContext());
   }
 
   private generateEndChunk(chunk: Uint8Array, cx: number, cy: number) {
@@ -976,7 +1091,8 @@ export class World {
     this.modifiedChunks[key][`${lx},${ly}`] = id;
 
     const posKey = `${dim}:${wx},${wy}`;
-    if (id === BlockId.Furnace && !this.furnaces[posKey]) {
+    const isFurnaceBlock = id === BlockId.Furnace || id === BlockId.BlastFurnace || id === BlockId.Smoker;
+    if (isFurnaceBlock && !this.furnaces[posKey]) {
       this.furnaces[posKey] = {
         input: null,
         fuel: null,
@@ -984,16 +1100,48 @@ export class World {
         burnTime: 0,
         maxBurnTime: 0,
         cookTime: 0,
-        maxCookTime: 3.5,
+        maxCookTime: id === BlockId.Furnace ? 3.5 : 1.75,
       };
-    } else if (id !== BlockId.Furnace && this.furnaces[posKey]) {
+    } else if (!isFurnaceBlock && this.furnaces[posKey]) {
       delete this.furnaces[posKey];
     }
 
-    if (id === BlockId.Chest && !this.chests[posKey]) {
-      this.chests[posKey] = { slots: new Array(27).fill(null) };
-    } else if (id !== BlockId.Chest && this.chests[posKey]) {
+    const isChestBlock =
+      id === BlockId.Chest || id === BlockId.Dispenser || id === BlockId.Dropper || id === BlockId.Hopper;
+    if (isChestBlock && !this.chests[posKey]) {
+      const count = id === BlockId.Hopper ? 5 : id === BlockId.Dispenser || id === BlockId.Dropper ? 9 : 27;
+      this.chests[posKey] = { slots: new Array(count).fill(null) };
+    } else if (!isChestBlock && this.chests[posKey]) {
       delete this.chests[posKey];
+    }
+
+    if (id === BlockId.BrewingStand && !this.brewingStands[posKey]) {
+      this.brewingStands[posKey] = {
+        ingredient: null,
+        fuel: null,
+        bottles: [null, null, null],
+        brewTime: 0,
+        maxBrewTime: 10,
+        fuelLevel: 0,
+      };
+    } else if (id !== BlockId.BrewingStand && this.brewingStands[posKey]) {
+      delete this.brewingStands[posKey];
+    }
+
+    const isCropBlock =
+      id === BlockId.WheatCrop ||
+      id === BlockId.CarrotCrop ||
+      id === BlockId.PotatoCrop ||
+      id === BlockId.BeetrootCrop ||
+      id === BlockId.NetherWartCrop;
+    if (isCropBlock && this.crops[posKey] === undefined) {
+      this.crops[posKey] = 0;
+    } else if (!isCropBlock && this.crops[posKey] !== undefined) {
+      delete this.crops[posKey];
+    }
+
+    if (id !== BlockId.Spawner && this.spawners[posKey]) {
+      delete this.spawners[posKey];
     }
 
     if (getTreeKindForSapling(id)) {
@@ -1026,7 +1174,8 @@ export class World {
         pb.id === BlockId.SpruceWood ||
         pb.id === BlockId.JungleWood ||
         pb.id === BlockId.AcaciaWood ||
-        pb.id === BlockId.DarkOakWood;
+        pb.id === BlockId.DarkOakWood ||
+        pb.id === BlockId.CherryWood;
       if (existing === BlockId.Air || existing === BlockId.TallGrass || isLog) {
         this.setBlock(tx, ty, pb.id, dim);
         changes.push({ dim, wx: tx, wy: ty, id: pb.id });
@@ -1053,6 +1202,16 @@ export class World {
       }
     }
     return allChanges;
+  }
+
+  public tickCrops(dt: number): void {
+    // Advance crop growth stages 0..3 over ~18s per stage
+    for (const key of Object.keys(this.crops)) {
+      const stage = this.crops[key];
+      if (stage < 3 && Math.random() < dt / 18) {
+        this.crops[key] = stage + 1;
+      }
+    }
   }
 
   public tryIgniteNetherPortal(wx: number, wy: number, dim: DimensionId): boolean {

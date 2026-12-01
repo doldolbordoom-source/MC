@@ -7,12 +7,11 @@ import { createServer as createViteServer } from 'vite';
 import {
   BlockId,
   ChatMessage,
-  ChestState,
+  Difficulty,
   DimensionId,
   DroppedItem,
   EndCrystalEntity,
   EnderDragonState,
-  FurnaceState,
   GameMode,
   ItemStack,
   MobEntity,
@@ -20,10 +19,14 @@ import {
   ProjectileEntity,
   RemotePlayer,
   RoomInfo,
+  WeatherType,
+  WitherState,
 } from './src/game/types';
 import { getBlockDef } from './src/game/blocks';
 import { getItemDef } from './src/game/items';
 import { getSmeltResult } from './src/game/recipes';
+import { getBrewResult } from './src/game/enchanting';
+import { RedstoneEvalResult, RedstoneManager } from './src/game/redstone';
 import {
   END_ISLAND_Y,
   getSaplingForLeaves,
@@ -36,16 +39,19 @@ import {
   allocUid,
   createEnderDragon,
   createMob,
+  createWither,
   MOB_SPECS,
   MobTargetPlayer,
   updateEnderDragon,
   updateMobs,
+  updateWither,
 } from './src/game/mobs';
 import { isNightTime } from './src/game/lighting';
 
 interface ServerPlayer extends RemotePlayer {
   isCreative: boolean;
   wearsGold: boolean;
+  invisible: boolean;
 }
 
 interface GameRoom {
@@ -56,7 +62,11 @@ interface GameRoom {
   passwordSalt: string | null;
   maxPlayers: number;
   gameMode: GameMode;
+  difficulty: Difficulty;
+  weather: WeatherType;
+  weatherTimer: number;
   world: World;
+  redstone: RedstoneManager;
   players: Map<string, ServerPlayer>;
   mobs: MobEntity[];
   drops: DroppedItem[];
@@ -64,6 +74,7 @@ interface GameRoom {
   crystals: EndCrystalEntity[];
   dragon: EnderDragonState;
   dragonDefeated: boolean;
+  wither: WitherState | null;
   timeOfDay: number;
   dayCount: number;
   chat: ChatMessage[];
@@ -105,6 +116,7 @@ function toRoomInfo(r: GameRoom): RoomInfo {
     name: r.name,
     seed: r.world.seed,
     gameMode: r.gameMode,
+    difficulty: r.difficulty,
     playerCount: r.players.size,
     maxPlayers: r.maxPlayers,
     hasPassword: Boolean(r.passwordHash),
@@ -112,6 +124,46 @@ function toRoomInfo(r: GameRoom): RoomInfo {
     dayCount: r.dayCount,
     dragonDefeated: r.dragonDefeated,
   };
+}
+
+function handleServerRedstoneResult(io: SocketIOServer, room: GameRoom, res: RedstoneEvalResult) {
+  if (res.changes.length > 0) {
+    io.to(room.roomId).emit('blocks:batch', res.changes);
+  }
+  for (const tnt of res.tntTriggers) {
+    const updates: { dim: DimensionId; wx: number; wy: number; id: BlockId }[] = [];
+    for (let wx = Math.floor(tnt.wx - 3); wx <= Math.ceil(tnt.wx + 3); wx++) {
+      for (let wy = Math.floor(tnt.wy - 3); wy <= Math.ceil(tnt.wy + 3); wy++) {
+        if (Math.hypot(wx - tnt.wx, wy - tnt.wy) <= 3.3) {
+          const b = room.world.getBlock(wx, wy, tnt.dim);
+          if (b !== BlockId.Air && b !== BlockId.Bedrock && b !== BlockId.Obsidian) {
+            room.world.setBlock(wx, wy, BlockId.Air, tnt.dim);
+            updates.push({ dim: tnt.dim, wx, wy, id: BlockId.Air });
+          }
+        }
+      }
+    }
+    if (updates.length > 0) io.to(room.roomId).emit('blocks:batch', updates);
+    io.to(room.roomId).emit('explosion', { dim: tnt.dim, x: tnt.wx + 0.5, y: tnt.wy + 0.5, radius: 3.3 });
+  }
+  for (const disp of res.dispenseTriggers) {
+    if (disp.isDispenser && disp.item.id === 'arrow') {
+      room.projectiles.push({
+        uid: allocUid(),
+        dim: disp.dim,
+        kind: 'arrow',
+        x: disp.wx + 1.2,
+        y: disp.wy + 0.5,
+        vx: 14,
+        vy: -1.2,
+        fromHostile: true,
+        damage: 5,
+        life: 3.5,
+      });
+    } else {
+      spawnDrop(room, disp.dim, disp.wx + 1.1, disp.wy + 0.5, disp.item);
+    }
+  }
 }
 
 function addSystemChat(io: SocketIOServer, room: GameRoom, text: string) {
@@ -184,7 +236,14 @@ async function startServer() {
         const playerName = sanitizeText(payload?.playerName, 18) || 'Explorer';
         const roomName = sanitizeText(payload?.roomName, 28) || `${playerName}'s World`;
         const maxPlayers = Math.max(2, Math.min(32, Number(payload?.maxPlayers) || 8));
-        const gameMode: GameMode = payload?.gameMode === 'creative' ? 'creative' : 'survival';
+        const modeRaw = payload?.gameMode;
+        const gameMode: GameMode =
+          modeRaw === 'creative' || modeRaw === 'adventure' || modeRaw === 'spectator'
+            ? modeRaw
+            : 'survival';
+        const diffRaw = payload?.difficulty;
+        const difficulty: Difficulty =
+          diffRaw === 'peaceful' || diffRaw === 'easy' || diffRaw === 'hard' ? diffRaw : 'normal';
         const seed = Math.abs(Math.floor(Number(payload?.seed) || Math.floor(Math.random() * 2147483647))) || 1;
         const password = typeof payload?.password === 'string' ? payload.password.trim() : '';
 
@@ -201,7 +260,10 @@ async function startServer() {
           backup?.modifiedChunks ?? {},
           backup?.furnaces ?? {},
           backup?.chests ?? {},
-          backup?.saplings ?? {}
+          backup?.saplings ?? {},
+          backup?.brewingStands ?? {},
+          backup?.crops ?? {},
+          backup?.spawners ?? {}
         );
 
         const roomId = generateRoomId();
@@ -222,7 +284,11 @@ async function startServer() {
           passwordSalt,
           maxPlayers,
           gameMode,
+          difficulty: backup?.difficulty ?? difficulty,
+          weather: backup?.weather ?? 'clear',
+          weatherTimer: 95,
           world,
+          redstone: new RedstoneManager(),
           players: new Map(),
           mobs: [],
           drops: [],
@@ -230,6 +296,7 @@ async function startServer() {
           crystals: world.createInitialEndCrystals(),
           dragon,
           dragonDefeated,
+          wither: null,
           timeOfDay: backup?.timeOfDay ?? 0.18,
           dayCount: backup?.dayCount ?? 1,
           chat: [],
@@ -294,10 +361,15 @@ async function startServer() {
         swingTimer: 0,
         walkCycle: 0,
         heldItemId: null,
+        offhandId: null,
         armorIds: [null, null, null, null],
+        skinId: 'steve',
+        sneaking: false,
+        onFire: false,
         alive: true,
-        isCreative: room.gameMode === 'creative',
+        isCreative: room.gameMode === 'creative' || room.gameMode === 'spectator',
         wearsGold: false,
+        invisible: room.gameMode === 'spectator',
       };
       room.players.set(socket.id, sp);
 
@@ -307,13 +379,19 @@ async function startServer() {
         spawn,
         timeOfDay: room.timeOfDay,
         dayCount: room.dayCount,
+        weather: room.weather,
+        difficulty: room.difficulty,
         modifiedChunks: room.world.modifiedChunks,
         furnaces: room.world.furnaces,
         chests: room.world.chests,
+        brewingStands: room.world.brewingStands,
         saplings: room.world.saplings,
+        crops: room.world.crops,
+        spawners: room.world.spawners,
         dragon: room.dragon,
         crystals: room.crystals,
         dragonDefeated: room.dragonDefeated,
+        wither: room.wither,
         mobs: room.mobs,
         drops: room.drops,
         players: Array.from(room.players.values()),
@@ -358,6 +436,11 @@ async function startServer() {
       if (typeof data?.swingTimer === 'number') p.swingTimer = data.swingTimer;
       if (typeof data?.walkCycle === 'number') p.walkCycle = data.walkCycle;
       if (data?.heldItemId === null || typeof data?.heldItemId === 'string') p.heldItemId = data.heldItemId;
+      if (data?.offhandId === null || typeof data?.offhandId === 'string') p.offhandId = data.offhandId;
+      if (typeof data?.skinId === 'string') p.skinId = data.skinId;
+      if (typeof data?.sneaking === 'boolean') p.sneaking = data.sneaking;
+      if (typeof data?.onFire === 'boolean') p.onFire = data.onFire;
+      if (typeof data?.invisible === 'boolean') p.invisible = data.invisible || room.gameMode === 'spectator';
       if (Array.isArray(data?.armorIds)) {
         p.armorIds = data.armorIds.slice(0, 4);
         p.wearsGold = p.armorIds.some((id) => typeof id === 'string' && id.startsWith('gold_'));
@@ -388,23 +471,36 @@ async function startServer() {
       const def = getBlockDef(cur);
       if (cur === BlockId.Air || !def.breakable) return;
 
-      // Drop container contents
       const posKey = `${dim}:${wx},${wy}`;
-      if (cur === BlockId.Chest && room.world.chests[posKey]) {
+      if (
+        (cur === BlockId.Chest || cur === BlockId.Dispenser || cur === BlockId.Dropper || cur === BlockId.Hopper) &&
+        room.world.chests[posKey]
+      ) {
         for (const s of room.world.chests[posKey].slots) {
           if (s) spawnDrop(room, dim, wx + 0.5, wy + 0.4, s);
         }
-      } else if (cur === BlockId.Furnace && room.world.furnaces[posKey]) {
+      } else if (
+        (cur === BlockId.Furnace || cur === BlockId.BlastFurnace || cur === BlockId.Smoker) &&
+        room.world.furnaces[posKey]
+      ) {
         const f = room.world.furnaces[posKey];
         if (f.input) spawnDrop(room, dim, wx + 0.5, wy + 0.4, f.input);
         if (f.fuel) spawnDrop(room, dim, wx + 0.5, wy + 0.4, f.fuel);
         if (f.output) spawnDrop(room, dim, wx + 0.5, wy + 0.4, f.output);
+      } else if (cur === BlockId.BrewingStand && room.world.brewingStands[posKey]) {
+        const br = room.world.brewingStands[posKey];
+        if (br.ingredient) spawnDrop(room, dim, wx + 0.5, wy + 0.4, br.ingredient);
+        if (br.fuel) spawnDrop(room, dim, wx + 0.5, wy + 0.4, br.fuel);
+        for (const bt of br.bottles) {
+          if (bt) spawnDrop(room, dim, wx + 0.5, wy + 0.4, bt);
+        }
       }
 
       room.world.setBlock(wx, wy, BlockId.Air, dim);
       io.to(room.roomId).emit('block:update', { dim, wx, wy, id: BlockId.Air });
+      handleServerRedstoneResult(io, room, room.redstone.notifyBlockChanged(room.world, dim, wx, wy));
 
-      if (data?.shouldDrop && def.dropItemId && room.gameMode === 'survival') {
+      if (data?.shouldDrop && def.dropItemId && (room.gameMode === 'survival' || room.gameMode === 'adventure')) {
         if (cur === BlockId.Gravel && Math.random() < 0.45) {
           spawnDrop(room, dim, wx + 0.5, wy + 0.5, { id: 'flint', count: 1 });
         } else {
@@ -420,7 +516,7 @@ async function startServer() {
             spawnDrop(room, dim, wx + 0.5, wy + 0.5, { id: sapDef.itemId, count: 1 });
           }
         }
-        if ((cur === BlockId.Leaves || cur === BlockId.DarkOakLeaves) && Math.random() < 0.08) {
+        if ((cur === BlockId.Leaves || cur === BlockId.DarkOakLeaves || cur === BlockId.CherryLeaves) && Math.random() < 0.08) {
           spawnDrop(room, dim, wx + 0.5, wy + 0.5, { id: 'apple', count: 1 });
         }
       }
@@ -441,6 +537,31 @@ async function startServer() {
 
       room.world.setBlock(wx, wy, blockId, dim);
       io.to(room.roomId).emit('block:update', { dim, wx, wy, id: blockId });
+      handleServerRedstoneResult(io, room, room.redstone.notifyBlockChanged(room.world, dim, wx, wy));
+    });
+
+    socket.on('redstone:interact', (data) => {
+      if (!currentRoomId) return;
+      const room = rooms.get(currentRoomId);
+      if (!room) return;
+      const wx = Math.floor(Number(data?.wx));
+      const wy = Math.floor(Number(data?.wy));
+      const dim = (data?.dim as DimensionId) || DimensionId.Overworld;
+      const cur = room.world.getBlock(wx, wy, dim);
+      let next: BlockId | null = null;
+      if (cur === BlockId.LeverOff) next = BlockId.LeverOn;
+      else if (cur === BlockId.LeverOn) next = BlockId.LeverOff;
+      else if (cur === BlockId.StoneButtonOff) {
+        next = BlockId.StoneButtonOn;
+        room.redstone.triggerTimedBlock(dim, wx, wy, 1.0);
+      } else if (cur === BlockId.OakTrapdoorClosed) next = BlockId.OakTrapdoorOpen;
+      else if (cur === BlockId.OakTrapdoorOpen) next = BlockId.OakTrapdoorClosed;
+
+      if (next !== null) {
+        room.world.setBlock(wx, wy, next, dim);
+        io.to(room.roomId).emit('block:update', { dim, wx, wy, id: next });
+        handleServerRedstoneResult(io, room, room.redstone.evaluateAround(room.world, dim, wx, wy));
+      }
     });
 
     socket.on('portal:ignite', (data, cb) => {
@@ -565,6 +686,13 @@ async function startServer() {
           key,
           furnace: room.world.furnaces[key],
         });
+      } else if (data?.kind === 'brewing_stand' && data?.brewingStand) {
+        room.world.brewingStands[key] = data.brewingStand;
+        socket.to(room.roomId).emit('container:update', {
+          kind: 'brewing_stand',
+          key,
+          brewingStand: room.world.brewingStands[key],
+        });
       }
     });
 
@@ -623,9 +751,43 @@ async function startServer() {
       if (!currentRoomId) return;
       const room = rooms.get(currentRoomId);
       if (!room || !room.dragon.alive || room.dragon.phase === 'dying') return;
-      const dmg = Math.max(1, Math.min(25, Number(damage) || 4));
+      const dmg = Math.max(1, Math.min(35, Number(damage) || 4));
       room.dragon.hp = Math.max(0, room.dragon.hp - dmg);
       room.dragon.hurtTimer = 0.25;
+    });
+
+    socket.on('wither:summon', (data) => {
+      if (!currentRoomId) return;
+      const room = rooms.get(currentRoomId);
+      if (!room || room.wither?.alive) return;
+      const wx = Math.floor(Number(data?.wx));
+      const wy = Math.floor(Number(data?.wy));
+      const dim = (data?.dim as DimensionId) || DimensionId.Overworld;
+      room.wither = createWither(wx + 0.5, wy, dim);
+      addSystemChat(io, room, 'The Wither has been summoned!');
+    });
+
+    socket.on('wither:hit', (damage: number) => {
+      if (!currentRoomId) return;
+      const room = rooms.get(currentRoomId);
+      if (!room || !room.wither || !room.wither.alive || room.wither.chargeTimer > 0) return;
+      const dmg = Math.max(1, Math.min(35, Number(damage) || 4));
+      room.wither.hp = Math.max(0, room.wither.hp - dmg);
+      room.wither.hurtTimer = 0.25;
+    });
+
+    socket.on('room:settings', (data) => {
+      if (!currentRoomId) return;
+      const room = rooms.get(currentRoomId);
+      if (!room) return;
+      if (data?.difficulty === 'peaceful' || data?.difficulty === 'easy' || data?.difficulty === 'normal' || data?.difficulty === 'hard') {
+        room.difficulty = data.difficulty;
+        addSystemChat(io, room, `Difficulty set to ${data.difficulty}`);
+      }
+      if (data?.weather === 'clear' || data?.weather === 'rain' || data?.weather === 'snow' || data?.weather === 'thunder') {
+        room.weather = data.weather;
+        addSystemChat(io, room, `Weather changed to ${data.weather}`);
+      }
     });
 
     socket.on('chat:send', (text: string) => {
@@ -654,12 +816,17 @@ async function startServer() {
         name: room.name,
         seed: room.world.seed,
         gameMode: room.gameMode,
+        difficulty: room.difficulty,
         dayCount: room.dayCount,
         timeOfDay: room.timeOfDay,
+        weather: room.weather,
         modifiedChunks: room.world.modifiedChunks,
         furnaces: room.world.furnaces,
         chests: room.world.chests,
+        brewingStands: room.world.brewingStands,
         saplings: room.world.saplings,
+        crops: room.world.crops,
+        spawners: room.world.spawners,
         dragonDefeated: room.dragonDefeated,
       });
     });
@@ -682,22 +849,43 @@ async function startServer() {
         continue;
       }
 
-      // Day/Night cycle
+      // Day/Night & Weather cycle
       room.timeOfDay += dt / 360;
       if (room.timeOfDay >= 1) {
         room.timeOfDay -= 1;
         room.dayCount++;
       }
 
-      // Tick planted saplings & broadcast grown trees
+      room.weatherTimer -= dt;
+      if (room.weatherTimer <= 0) {
+        room.weatherTimer = 85 + Math.random() * 110;
+        const r = Math.random();
+        room.weather = r < 0.62 ? 'clear' : r < 0.88 ? 'rain' : 'thunder';
+      }
+
+      // Tick planted saplings & crops
       const grownBlocks = room.world.tickSaplings(dt);
       if (grownBlocks.length > 0) {
         io.to(roomId).emit('blocks:batch', grownBlocks);
       }
+      room.world.tickCrops(dt);
 
-      // Tick furnaces
+      // Tick Redstone
+      handleServerRedstoneResult(io, room, room.redstone.tick(room.world, dt));
+
+      // Tick Furnaces / Blast Furnaces / Smokers
       for (const [key, f] of Object.entries(room.world.furnaces)) {
-        const smelt = f.input ? getSmeltResult(f.input.id) : null;
+        const colon = key.indexOf(':');
+        const dim = key.slice(0, colon) as DimensionId;
+        const [wxStr, wyStr] = key.slice(colon + 1).split(',');
+        const blockAt = room.world.getBlock(Number(wxStr), Number(wyStr), dim);
+        const stationKind =
+          blockAt === BlockId.BlastFurnace
+            ? 'blast_furnace'
+            : blockAt === BlockId.Smoker
+              ? 'smoker'
+              : 'furnace';
+        const smelt = f.input ? getSmeltResult(f.input.id, stationKind) : null;
         const canOut = smelt && (!f.output || (f.output.id === smelt.outputId && f.output.count + smelt.count <= 64));
         if (f.burnTime > 0) f.burnTime = Math.max(0, f.burnTime - dt);
         if (smelt && canOut) {
@@ -729,6 +917,42 @@ async function startServer() {
         }
       }
 
+      // Tick Brewing Stands
+      for (const [key, br] of Object.entries(room.world.brewingStands)) {
+        const ing = br.ingredient;
+        const canAny =
+          ing &&
+          br.bottles.some((b) => b && b.id === 'potion' && getBrewResult(b.potion, ing.id) !== null);
+        if (canAny) {
+          if (br.fuelLevel <= 0 && br.fuel && br.fuel.id === 'blaze_powder' && br.fuel.count > 0) {
+            br.fuelLevel = 20;
+            br.fuel.count--;
+            if (br.fuel.count <= 0) br.fuel = null;
+          }
+          if (br.fuelLevel > 0) {
+            br.brewTime += dt;
+            if (br.brewTime >= br.maxBrewTime) {
+              br.brewTime = 0;
+              br.fuelLevel--;
+              for (let bi = 0; bi < br.bottles.length; bi++) {
+                const bt = br.bottles[bi];
+                if (bt && bt.id === 'potion') {
+                  const resPotion = getBrewResult(bt.potion, ing.id);
+                  if (resPotion) br.bottles[bi] = { id: 'potion', count: 1, potion: resPotion };
+                }
+              }
+              ing.count--;
+              if (ing.count <= 0) br.ingredient = null;
+              io.to(roomId).emit('container:update', { kind: 'brewing_stand', key, brewingStand: br });
+            }
+          } else {
+            br.brewTime = 0;
+          }
+        } else {
+          br.brewTime = 0;
+        }
+      }
+
       // Build player target array
       const targets: MobTargetPlayer[] = Array.from(room.players.values()).map((p) => ({
         id: p.id,
@@ -740,11 +964,12 @@ async function startServer() {
         hp: p.hp,
         isCreative: p.isCreative,
         wearsGold: p.wearsGold,
+        invisible: p.invisible,
       }));
 
       // Spawn mobs around active players
       room.mobSpawnAccum += dt;
-      if (room.mobSpawnAccum >= 3.5 && room.mobs.length < 22) {
+      if (room.mobSpawnAccum >= 3.5 && room.mobs.length < 24) {
         room.mobSpawnAccum = 0;
         const sample = Array.from(room.players.values())[Math.floor(Math.random() * room.players.size)];
         if (sample) {
@@ -752,66 +977,106 @@ async function startServer() {
           if (sample.dim === DimensionId.Overworld) {
             const sy = room.world.getSurfaceHeight(sx, DimensionId.Overworld);
             const night = isNightTime(room.timeOfDay);
-            if (sy <= SEA_LEVEL) {
-              const pool = night
-                ? [MobType.Zombie, MobType.Skeleton, MobType.Spider, MobType.Creeper, MobType.Enderman]
-                : [MobType.Cow, MobType.Pig, MobType.Sheep, MobType.Chicken, MobType.Villager];
-              room.mobs.push(createMob(pool[Math.floor(Math.random() * pool.length)], sx + 0.5, sy - 2, DimensionId.Overworld));
+            if (sy > SEA_LEVEL + 2) {
+              const aquaticPool =
+                room.difficulty === 'peaceful'
+                  ? [MobType.Turtle]
+                  : [MobType.Turtle, MobType.Drowned, MobType.Guardian];
+              room.mobs.push(createMob(aquaticPool[Math.floor(Math.random() * aquaticPool.length)], sx + 0.5, SEA_LEVEL + 2, DimensionId.Overworld));
+            } else {
+              const pool =
+                night && room.difficulty !== 'peaceful'
+                  ? [MobType.Zombie, MobType.Skeleton, MobType.Spider, MobType.Creeper, MobType.Enderman, MobType.Witch, MobType.Phantom, MobType.Pillager, MobType.Slime]
+                  : [MobType.Cow, MobType.Pig, MobType.Sheep, MobType.Chicken, MobType.Villager, MobType.Horse, MobType.Donkey, MobType.Wolf, MobType.Cat, MobType.Rabbit, MobType.Fox, MobType.Bee];
+              const chosen = pool[Math.floor(Math.random() * pool.length)];
+              const yOff = chosen === MobType.Phantom ? sy - 8 : sy - 2;
+              room.mobs.push(createMob(chosen, sx + 0.5, yOff, DimensionId.Overworld));
             }
           } else if (sample.dim === DimensionId.Nether) {
             const sy = room.world.getSurfaceHeight(sx, DimensionId.Nether);
             if (sy < NETHER_LAVA_LEVEL - 2) {
-              const pool = [
-                MobType.ZombiePiglin,
-                MobType.Piglin,
-                MobType.Ghast,
-                MobType.MagmaCube,
-                MobType.Blaze,
-                MobType.WitherSkeleton,
-              ];
+              const pool =
+                room.difficulty === 'peaceful'
+                  ? [MobType.ZombiePiglin]
+                  : [
+                      MobType.ZombiePiglin,
+                      MobType.Piglin,
+                      MobType.Ghast,
+                      MobType.MagmaCube,
+                      MobType.Blaze,
+                      MobType.WitherSkeleton,
+                    ];
               const t = pool[Math.floor(Math.random() * pool.length)];
               const yOff = t === MobType.Ghast || t === MobType.Blaze ? sy - 9 : sy - 2;
               room.mobs.push(createMob(t, sx + 0.5, yOff, DimensionId.Nether));
             }
           } else if (sample.dim === DimensionId.End && Math.abs(sx) <= 60) {
-            room.mobs.push(createMob(MobType.Enderman, sx + 0.5, END_ISLAND_Y - 3, DimensionId.End));
+            if (room.difficulty !== 'peaceful') {
+              room.mobs.push(createMob(MobType.Enderman, sx + 0.5, END_ISLAND_Y - 3, DimensionId.End));
+            }
           }
         }
       }
 
       // Update Mobs
-      updateMobs(room.mobs, room.world, targets, room.timeOfDay, dt, {
-        onDamagePlayer: (pid, amt, knockX) => {
-          io.to(pid).emit('player:hurt', { amount: amt, knockX });
-        },
-        onCreeperExplode: (ex, ey, dim) => {
-          const updates: { dim: DimensionId; wx: number; wy: number; id: BlockId }[] = [];
-          for (let wx = Math.floor(ex - 3); wx <= Math.ceil(ex + 3); wx++) {
-            for (let wy = Math.floor(ey - 3); wy <= Math.ceil(ey + 3); wy++) {
-              if (Math.hypot(wx + 0.5 - ex, wy + 0.5 - ey) <= 3.1) {
-                const b = room.world.getBlock(wx, wy, dim);
-                if (b !== BlockId.Air && b !== BlockId.Bedrock && b !== BlockId.Obsidian) {
-                  room.world.setBlock(wx, wy, BlockId.Air, dim);
-                  updates.push({ dim, wx, wy, id: BlockId.Air });
+      updateMobs(
+        room.mobs,
+        room.world,
+        targets,
+        room.timeOfDay,
+        dt,
+        {
+          onDamagePlayer: (pid, amt, knockX) => {
+            io.to(pid).emit('player:hurt', { amount: amt, knockX });
+          },
+          onCreeperExplode: (ex, ey, dim) => {
+            const updates: { dim: DimensionId; wx: number; wy: number; id: BlockId }[] = [];
+            for (let wx = Math.floor(ex - 3); wx <= Math.ceil(ex + 3); wx++) {
+              for (let wy = Math.floor(ey - 3); wy <= Math.ceil(ey + 3); wy++) {
+                if (Math.hypot(wx + 0.5 - ex, wy + 0.5 - ey) <= 3.1) {
+                  const b = room.world.getBlock(wx, wy, dim);
+                  if (b !== BlockId.Air && b !== BlockId.Bedrock && b !== BlockId.Obsidian) {
+                    room.world.setBlock(wx, wy, BlockId.Air, dim);
+                    updates.push({ dim, wx, wy, id: BlockId.Air });
+                  }
                 }
               }
             }
-          }
-          io.to(roomId).emit('blocks:batch', updates);
-          io.to(roomId).emit('explosion', { dim, x: ex, y: ey, radius: 3.1 });
+            io.to(roomId).emit('blocks:batch', updates);
+            io.to(roomId).emit('explosion', { dim, x: ex, y: ey, radius: 3.1 });
+          },
+          onCreeperHiss: () => {},
+          onSpawnProjectile: (proj) => {
+            room.projectiles.push(proj);
+          },
+          onMobDied: (mob) => {
+            const spec = MOB_SPECS[mob.type];
+            for (const drop of spec.drops) {
+              const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
+              if (count > 0) spawnDrop(room, mob.dim, mob.x, mob.y + 0.4, { id: drop.id, count });
+            }
+          },
         },
-        onCreeperHiss: () => {},
-        onSpawnProjectile: (proj) => {
-          room.projectiles.push(proj);
-        },
-        onMobDied: (mob) => {
-          const spec = MOB_SPECS[mob.type];
-          for (const drop of spec.drops) {
-            const count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
-            if (count > 0) spawnDrop(room, mob.dim, mob.x, mob.y + 0.4, { id: drop.id, count });
-          }
-        },
-      });
+        room.difficulty
+      );
+
+      // Update Wither Boss if active
+      if (room.wither && room.wither.alive) {
+        updateWither(
+          room.wither,
+          targets,
+          dt,
+          {
+            onSpawnProjectile: (proj) => room.projectiles.push(proj),
+            onWitherDefeated: (wx, wy, wDim) => {
+              spawnDrop(room, wDim, wx, wy, { id: 'nether_star', count: 1 });
+              io.to(roomId).emit('wither:defeated');
+              addSystemChat(io, room, 'The Wither has been defeated! Nether Star dropped!');
+            },
+          },
+          room.difficulty
+        );
+      }
 
       // Update Ender Dragon if any player is in The End
       const endPlayers = targets.filter((p) => p.dim === DimensionId.End);
@@ -849,7 +1114,7 @@ async function startServer() {
       for (let i = room.projectiles.length - 1; i >= 0; i--) {
         const pr = room.projectiles[i];
         pr.life -= dt;
-        if (pr.kind === 'arrow') pr.vy += 12 * dt;
+        if (pr.kind === 'arrow' || pr.kind === 'potion') pr.vy += 12 * dt;
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
         if (pr.life <= 0) {
@@ -860,6 +1125,8 @@ async function startServer() {
         if (getBlockDef(b).solid) {
           if (pr.kind === 'dragon_fireball') {
             io.to(roomId).emit('hazard:cloud', { dim: pr.dim, x: pr.x, y: pr.y });
+          } else if (pr.kind === 'wither_skull') {
+            io.to(roomId).emit('explosion', { dim: pr.dim, x: pr.x, y: pr.y, radius: 1.8 });
           }
           room.projectiles.splice(i, 1);
           continue;
@@ -896,6 +1163,8 @@ async function startServer() {
       io.to(roomId).emit('world:tick', {
         timeOfDay: room.timeOfDay,
         dayCount: room.dayCount,
+        weather: room.weather,
+        difficulty: room.difficulty,
         players: Array.from(room.players.values()),
         mobs: room.mobs,
         drops: room.drops,
@@ -903,6 +1172,7 @@ async function startServer() {
         dragon: room.dragon,
         crystals: room.crystals,
         dragonDefeated: room.dragonDefeated,
+        wither: room.wither,
       });
     }
   }, 50);

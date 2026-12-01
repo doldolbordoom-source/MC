@@ -1,8 +1,10 @@
 import { io, Socket } from 'socket.io-client';
 import {
   BlockId,
+  BrewingState,
   ChatMessage,
   ChestState,
+  Difficulty,
   DimensionId,
   DroppedItem,
   EndCrystalEntity,
@@ -11,9 +13,12 @@ import {
   GameMode,
   ItemStack,
   MobEntity,
-  ProjectileEntity,
+  MobType,
+  PlayerSkinId,
   RemotePlayer,
   RoomInfo,
+  WeatherType,
+  WitherState,
 } from './types';
 
 export interface JoinedRoomPayload {
@@ -22,13 +27,19 @@ export interface JoinedRoomPayload {
   spawn: { x: number; y: number };
   timeOfDay: number;
   dayCount: number;
+  weather: WeatherType;
+  difficulty: Difficulty;
   modifiedChunks: Record<string, Record<string, number>>;
   furnaces: Record<string, FurnaceState>;
   chests: Record<string, ChestState>;
+  brewingStands?: Record<string, BrewingState>;
   saplings?: Record<string, number>;
+  crops?: Record<string, number>;
+  spawners?: Record<string, MobType>;
   dragon: EnderDragonState;
   crystals: EndCrystalEntity[];
   dragonDefeated: boolean;
+  wither: WitherState | null;
   mobs: MobEntity[];
   drops: DroppedItem[];
   players: RemotePlayer[];
@@ -79,6 +90,7 @@ export class NetworkClient {
     maxPlayers: number;
     seed?: number;
     gameMode: GameMode;
+    difficulty?: Difficulty;
     worldBackup?: unknown;
   }): Promise<{ ok: boolean; roomId?: string; error?: string; joined?: JoinedRoomPayload }> {
     const sock = this.connect();
@@ -131,7 +143,12 @@ export class NetworkClient {
     swingTimer: number;
     walkCycle: number;
     heldItemId: string | null;
+    offhandId: string | null;
     armorIds: (string | null)[];
+    skinId: PlayerSkinId;
+    sneaking: boolean;
+    onFire: boolean;
+    invisible?: boolean;
     hp: number;
     alive: boolean;
   }) {
@@ -144,6 +161,10 @@ export class NetworkClient {
 
   public sendPlaceBlock(dim: DimensionId, wx: number, wy: number, id: BlockId) {
     this.socket?.emit('block:place', { dim, wx, wy, id });
+  }
+
+  public sendRedstoneInteract(dim: DimensionId, wx: number, wy: number) {
+    this.socket?.emit('redstone:interact', { dim, wx, wy });
   }
 
   public ignitePortal(dim: DimensionId, wx: number, wy: number): Promise<boolean> {
@@ -184,6 +205,10 @@ export class NetworkClient {
     this.socket?.emit('container:sync', { kind: 'furnace', key, furnace });
   }
 
+  public syncBrewingStand(key: string, brewingStand: BrewingState) {
+    this.socket?.emit('container:sync', { kind: 'brewing_stand', key, brewingStand });
+  }
+
   public claimPickup(uid: number): Promise<{ ok: boolean; item?: ItemStack }> {
     return new Promise((resolve) => {
       if (!this.socket) return resolve({ ok: false });
@@ -195,12 +220,28 @@ export class NetworkClient {
     this.socket?.emit('mob:hit', { uid, damage, knockDir });
   }
 
+  public summonWither(dim: DimensionId, wx: number, wy: number) {
+    this.socket?.emit('wither:summon', { dim, wx, wy });
+  }
+
+  public hitWither(damage: number) {
+    this.socket?.emit('wither:hit', damage);
+  }
+
   public hitCrystal(uid: number) {
     this.socket?.emit('crystal:hit', uid);
   }
 
   public hitDragon(damage: number) {
     this.socket?.emit('dragon:hit', damage);
+  }
+
+  public setDifficulty(difficulty: Difficulty) {
+    this.socket?.emit('room:settings', { difficulty });
+  }
+
+  public setWeather(weather: WeatherType) {
+    this.socket?.emit('room:settings', { weather });
   }
 
   public sendChat(text: string) {
