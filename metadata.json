@@ -1,0 +1,6 @@
+{
+  "name": "Craftlands 2D",
+  "description": "A complete 2D sandbox survival game with procedural biomes, mining, crafting, mobs, combat, day/night cycles, and IndexedDB world saves.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
